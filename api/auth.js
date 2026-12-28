@@ -1,0 +1,260 @@
+import { createHmac, createHash, randomInt, randomBytes, timingSafeEqual } from "node:crypto";
+
+const OTP_TTL = 600;
+const RESEND_COOLDOWN = 60;
+const SESSION_TTL = 60 * 60 * 24 * 7;
+const OTP_MAX_ATTEMPTS = 5;
+
+const env = (key) => process.env[key] || "";
+const site = () => env("SITE_URL").replace(/\/$/, "");
+const json = (res, status, data) => {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(data));
+};
+const htmlEscape = (s = "") => String(s).replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const b64 = (s) => Buffer.from(s).toString("base64url");
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+
+function cookies(req) {
+  const raw = req.headers.cookie || "";
+  return Object.fromEntries(raw.split(";").map(v => v.trim()).filter(Boolean).map(v => {
+    const i = v.indexOf("=");
+    return [v.slice(0, i), decodeURIComponent(v.slice(i + 1))];
+  }));
+}
+function setCookie(res, name, value, maxAge, path = "/") {
+  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, "HttpOnly", "Secure", "SameSite=Lax", `Max-Age=${maxAge}`];
+  const prior = res.getHeader("Set-Cookie");
+  res.setHeader("Set-Cookie", [...(Array.isArray(prior) ? prior : prior ? [prior] : []), parts.join("; ")]);
+}
+function clearCookie(res, name, path = "/") {
+  setCookie(res, name, "", 0, path);
+}
+function sign(value) {
+  return createHmac("sha256", env("SESSION_SECRET")).update(value).digest("base64url");
+}
+function createSession(email) {
+  const payload = b64(JSON.stringify({ sub: email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL }));
+  return payload + "." + sign(payload);
+}
+function readSession(req) {
+  const token = cookies(req).orif_session;
+  if (!token || !env("SESSION_SECRET")) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = Buffer.from(sign(payload));
+  const actual = Buffer.from(sig);
+  if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!data.sub || data.exp < Math.floor(Date.now() / 1000)) return null;
+    return data;
+  } catch { return null; }
+}
+function userKey(email) { return "orif:user:" + b64(email.toLowerCase()); }
+function otpKey(email) { return "orif:otp:" + b64(email.toLowerCase()); }
+
+async function redis(...command) {
+  const url = env("UPSTASH_REDIS_REST_URL");
+  const token = env("UPSTASH_REDIS_REST_TOKEN");
+  if (!url || !token) throw new Error("Redis is not configured");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(command)
+  });
+  if (!response.ok) throw new Error("Storage request failed");
+  const payload = await response.json();
+  if (payload.error) throw new Error("Storage operation failed");
+  return payload.result;
+}
+async function limit(key, max, seconds) {
+  const n = Number(await redis("INCR", key));
+  if (n === 1) await redis("EXPIRE", key, seconds);
+  return n <= max;
+}
+async function getUser(email) {
+  const raw = await redis("GET", userKey(email));
+  return raw ? JSON.parse(raw) : null;
+}
+async function saveUser(user) {
+  await redis("SET", userKey(user.email), JSON.stringify(user));
+}
+function requireConfig() {
+  const missing = ["SITE_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "SESSION_SECRET"];
+  return missing.filter(k => !env(k));
+}
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  if (origin && site() && origin !== site()) return false;
+  return true;
+}
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 12_000) throw new Error("Request too large");
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
+}
+async function sendEmail(to, code) {
+  if (!env("RESEND_API_KEY") || !env("MAIL_FROM")) throw new Error("Email delivery is not configured");
+  const support = env("SUPPORT_EMAIL") || "support@example.com";
+  const base = site();
+  const codeHtml = code.split("").map(d => `<td style="padding:0 4px"><div style="width:42px;height:50px;line-height:50px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:26px;font-weight:700;text-align:center">${d}</div></td>`).join("");
+  const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orif Store tasdiqlash kodi</title></head><body style="margin:0;padding:24px 12px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#17211b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 28px 10px;text-align:center"><div style="font-size:25px;font-weight:800;letter-spacing:-1px;color:#111">ORIF <span style="color:#16a34a">STORE</span></div></td></tr><tr><td style="padding:12px 28px 30px;text-align:center"><h1 style="font-size:22px;margin:10px 0 12px">Email manzilingizni tasdiqlang</h1><p style="font-size:15px;line-height:1.6;color:#536158;margin:0 0 22px">Orif Store hisobingizga kirish uchun quyidagi 6 xonali kodni kiriting.</p><table role="presentation" align="center" cellspacing="0" cellpadding="0"><tr>${codeHtml}</tr></table><p style="font-size:14px;color:#536158;line-height:1.6;margin:22px 0 0">Kod <strong>10 daqiqa</strong> davomida amal qiladi. Uni hech kimga bermang.</p><p style="font-size:12px;color:#7b8780;margin:18px 0 0">Agar bu so‘rovni siz yubormagan bo‘lsangiz, xatni e’tiborsiz qoldiring.</p></td></tr><tr><td style="padding:18px 24px;background:#f8faf9;text-align:center;font-size:12px;line-height:1.8;color:#68746c">Yordam: <a href="mailto:${htmlEscape(support)}" style="color:#15803d">${htmlEscape(support)}</a><br><a href="${base}/privacy" style="color:#15803d">Maxfiylik</a> · <a href="${base}/terms" style="color:#15803d">Foydalanish shartlari</a> · <a href="${base}" style="color:#15803d">Orif Store</a></td></tr></table></td></tr></table></body></html>`;
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + env("RESEND_API_KEY"), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env("MAIL_FROM"),
+      to: [to],
+      subject: "Orif Store — tasdiqlash kodingiz",
+      html
+    })
+  });
+  if (!response.ok) throw new Error("Email could not be sent");
+}
+async function sendOtp(req, res, body) {
+  const email = String(body.email || "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(res, 400, { error: "Email manzilini to‘g‘ri kiriting." });
+  const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+  if (!(await limit("orif:rate:ip:" + sha(ip), 10, 3600))) return json(res, 429, { error: "Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring." });
+  if (!(await limit("orif:rate:email:" + sha(email), 5, 3600))) return json(res, 429, { error: "Bu email uchun limit tugadi. Bir soatdan keyin urinib ko‘ring." });
+  const existing = await redis("GET", otpKey(email));
+  if (existing) {
+    const record = JSON.parse(existing);
+    const wait = Math.ceil((record.sentAt + RESEND_COOLDOWN * 1000 - Date.now()) / 1000);
+    if (wait > 0) return json(res, 429, { error: `Yangi kod so‘rash uchun ${wait} soniya kuting.`, retryAfter: wait });
+  }
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0 };
+  await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
+  try {
+    await sendEmail(email, code);
+  } catch (e) {
+    await redis("DEL", otpKey(email));
+    throw e;
+  }
+  return json(res, 200, { ok: true, retryAfter: RESEND_COOLDOWN, expiresIn: OTP_TTL });
+}
+async function verifyOtp(res, body) {
+  const email = String(body.email || "").trim().toLowerCase();
+  const code = String(body.code || "").replace(/\D/g, "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) return json(res, 400, { error: "Email yoki 6 xonali kod noto‘g‘ri." });
+  const raw = await redis("GET", otpKey(email));
+  if (!raw) return json(res, 400, { error: "Kod muddati tugagan. Yangi kod so‘rang." });
+  const record = JSON.parse(raw);
+  if (record.attempts >= OTP_MAX_ATTEMPTS) {
+    await redis("DEL", otpKey(email));
+    return json(res, 429, { error: "Urinishlar soni tugadi. Yangi kod so‘rang." });
+  }
+  const supplied = sha(code + env("SESSION_SECRET"));
+  if (supplied !== record.hash) {
+    record.attempts += 1;
+    await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
+    return json(res, 400, { error: "Kod noto‘g‘ri. Qayta tekshiring." });
+  }
+  await redis("DEL", otpKey(email));
+  const user = (await getUser(email)) || { email, name: email.split("@")[0], createdAt: new Date().toISOString() };
+  user.lastLoginAt = new Date().toISOString();
+  await saveUser(user);
+  setCookie(res, "orif_session", createSession(email), SESSION_TTL);
+  return json(res, 200, { ok: true, user: { email: user.email, name: user.name } });
+}
+async function googleStart(res) {
+  if (!env("GOOGLE_CLIENT_ID") || !site()) return json(res, 503, { error: "Google orqali kirish sozlanmagan." });
+  const state = randomBytes(24).toString("hex");
+  setCookie(res, "orif_oauth_state", state, 600, "/api/auth");
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.search = new URLSearchParams({
+    client_id: env("GOOGLE_CLIENT_ID"),
+    redirect_uri: site() + "/api/auth?action=google-callback",
+    response_type: "code",
+    scope: "openid email profile",
+    state,
+    prompt: "select_account"
+  }).toString();
+  res.statusCode = 302;
+  res.setHeader("Location", url.toString());
+  res.end();
+}
+async function googleCallback(req, res) {
+  const query = new URL(req.url, site()).searchParams;
+  const stateCookie = cookies(req).orif_oauth_state;
+  clearCookie(res, "orif_oauth_state", "/api/auth");
+  if (!stateCookie || query.get("state") !== stateCookie || !query.get("code")) {
+    res.statusCode = 302; res.setHeader("Location", "/?auth_error=google"); return res.end();
+  }
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code: query.get("code"),
+      client_id: env("GOOGLE_CLIENT_ID"),
+      client_secret: env("GOOGLE_CLIENT_SECRET"),
+      redirect_uri: site() + "/api/auth?action=google-callback",
+      grant_type: "authorization_code"
+    })
+  });
+  if (!tokenResponse.ok) throw new Error("Google sign-in failed");
+  const tokens = await tokenResponse.json();
+  const infoResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: "Bearer " + tokens.access_token }
+  });
+  if (!infoResponse.ok) throw new Error("Google profile could not be verified");
+  const info = await infoResponse.json();
+  if (!info.email || info.email_verified !== true) throw new Error("Google email is not verified");
+  const email = String(info.email).toLowerCase();
+  const user = (await getUser(email)) || { email, createdAt: new Date().toISOString() };
+  user.name = info.name || user.name || email.split("@")[0];
+  user.googleSub = info.sub;
+  user.lastLoginAt = new Date().toISOString();
+  await saveUser(user);
+  setCookie(res, "orif_session", createSession(email), SESSION_TTL);
+  res.statusCode = 302;
+  res.setHeader("Location", "/?auth=success");
+  res.end();
+}
+async function me(req, res) {
+  const session = readSession(req);
+  if (!session) return json(res, 200, { user: null });
+  const user = await getUser(session.sub);
+  if (!user) return json(res, 200, { user: null });
+  return json(res, 200, { user: { email: user.email, name: user.name || "" } });
+}
+
+export default async function handler(req, res) {
+  try {
+    const missing = requireConfig();
+    if (missing.length) return json(res, 503, { error: "Server sozlamalari to‘liq emas.", missing });
+    const action = new URL(req.url, site()).searchParams.get("action") || "me";
+    if (action === "google-start" && req.method === "GET") return await googleStart(res);
+    if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
+    if (action === "me" && req.method === "GET") return await me(req, res);
+    if (action === "logout" && req.method === "POST") {
+      clearCookie(res, "orif_session");
+      return json(res, 200, { ok: true });
+    }
+    if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." });
+    if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
+    const body = await readBody(req);
+    if (action === "send-otp") return await sendOtp(req, res, body);
+    if (action === "verify-otp") return await verifyOtp(res, body);
+    if (action === "delete-account") {
+      const session = readSession(req);
+      if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
+      await redis("DEL", userKey(session.sub), otpKey(session.sub));
+      clearCookie(res, "orif_session");
+      return json(res, 200, { ok: true });
+    }
+    return json(res, 404, { error: "Endpoint topilmadi." });
+  } catch (error) {
+    const status = error.message === "Request too large" ? 413 : 500;
+    return json(res, status, { error: status === 413 ? "So‘rov hajmi katta." : "Serverda xatolik yuz berdi. Keyinroq urinib ko‘ring." });
+  }
+}
