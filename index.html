@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Orif Store — onlayn do‘kon. Mahsulotlar katalogi va yangiliklar.">
+  <meta name="theme-color" content="#101812">
+  <link rel="canonical" href="https://www.orif.store/">
+  <title>Orif Store — Onlayn do‘kon</title>
+  <style>
+    :root{color-scheme:light;--ink:#142019;--muted:#68756d;--green:#159447;--line:#e4eae5;--paper:#f5f8f5}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Arial,sans-serif}
+    a{color:inherit}button,input{font:inherit}.wrap{width:min(1080px,calc(100% - 36px));margin:auto}
+    header{background:#101812;color:#fff;border-bottom:1px solid #25352a}.nav{height:72px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+    .brand{font-weight:850;letter-spacing:-1px;font-size:22px;text-decoration:none}.brand span{color:#4ade80}
+    .nav a:not(.brand){font-size:14px;color:#d5e2d8;text-decoration:none;margin-left:18px}
+    .hero{padding:76px 0 62px;background:radial-gradient(ellipse at 80% 15%,#d7f5df 0,transparent 38%),linear-gradient(130deg,#fff,#f1f8f2)}
+    .eyebrow{color:var(--green);font-size:12px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase}
+    h1{font-size:clamp(38px,7vw,68px);line-height:1.02;letter-spacing:-3px;max-width:720px;margin:15px 0 18px}
+    .lead{font-size:18px;color:var(--muted);max-width:610px}
+    .section{padding:36px 0 72px}.section h2{font-size:26px;letter-spacing:-.8px;margin:0 0 8px}.muted{color:var(--muted)}
+    .catalog{margin-top:22px;border:1px dashed #cbd8ce;border-radius:18px;background:#fff;padding:30px;text-align:center}
+    .catalog strong{display:block;font-size:17px;margin-bottom:5px}
+    .auth{margin:24px 0 70px;display:grid;grid-template-columns:1fr 1fr;gap:22px;align-items:start}
+    .panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:25px;box-shadow:0 12px 40px #12201808}
+    .panel h2{font-size:22px;margin:0 0 6px}.field{display:block;width:100%;border:1px solid #d6dfd8;border-radius:10px;padding:13px 14px;margin:15px 0 12px;outline:none}
+    .field:focus,.digit:focus{border-color:var(--green);box-shadow:0 0 0 3px #16a34a1c}
+    .btn{width:100%;border:0;border-radius:10px;padding:13px 16px;background:#168b43;color:#fff;font-weight:750;cursor:pointer}
+    .btn:disabled{opacity:.55;cursor:not-allowed}.btn.secondary{background:#17231b}.btn.ghost{background:#eef5ef;color:#1a3824;margin-top:9px}
+    .divider{display:flex;align-items:center;gap:12px;color:#89948c;font-size:12px;margin:15px 0}.divider:before,.divider:after{content:"";height:1px;background:var(--line);flex:1}
+    .digits{display:flex;gap:7px;justify-content:space-between;margin:18px 0}.digit{width:calc(16.66% - 6px);min-width:0;height:54px;text-align:center;font-size:23px;font-weight:750;border:1px solid #d6dfd8;border-radius:10px;outline:none}
+    .small{font-size:12px;color:var(--muted)}.message{min-height:22px;font-size:13px;color:#b42318;margin:10px 0}.success{color:#16803d}
+    .hidden{display:none!important}.profile{background:#f5faf6;border:1px solid #dce9de;padding:15px;border-radius:12px;margin-top:15px}
+    footer{background:#101812;color:#c8d4cb;padding:26px 0;font-size:13px}footer .foot{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}footer a{color:#d5e2d8;margin-right:14px;text-decoration:none}
+    @media(max-width:700px){.hero{padding:54px 0 44px}h1{letter-spacing:-2px}.auth{grid-template-columns:1fr}.nav{height:auto;min-height:68px}.nav .links a{margin-left:10px;font-size:12px}.panel{padding:20px}}
+  </style>
+</head>
+<body>
+<header><div class="wrap nav"><a class="brand" href="/">ORIF <span>STORE</span></a><nav class="links"><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a></nav></div></header>
+<main>
+  <section class="hero"><div class="wrap"><div class="eyebrow">ORIF STORE · ONLAYN SAVDO</div><h1>Kerakli mahsulotlar — bir joyda.</h1><p class="lead">Orif Store rasmiy sahifasi. Mahsulotlar katalogi va buyurtma xizmatlari bosqichma-bosqich ishga tushirilmoqda.</p></div></section>
+  <section class="section wrap"><h2>Mahsulotlar katalogi</h2><p class="muted">Ochiq sahifa — katalogni ko‘rish uchun hisobga kirish shart emas.</p><div class="catalog"><strong>Katalog ma’lumotlari hali ko‘chirilmadi</strong><span class="muted">Oldingi do‘konning mahsulotlari va buyurtmalari asl manba kodi bilan birga tiklanishi kerak. Hozircha mahsulot yoki narxlar ko‘rsatilmaydi.</span></div></section>
+  <section class="wrap auth">
+    <div class="panel">
+      <h2>Hisobga kirish</h2><p class="muted">Google orqali yoki emailingizga yuborilgan 6 xonali kod bilan kiring.</p>
+      <button id="google" class="btn secondary" type="button">Google bilan davom etish</button>
+      <div class="divider">yoki email orqali</div>
+      <div id="emailStep"><label for="email">Email manzili</label><input class="field" id="email" type="email" autocomplete="email" placeholder="name@example.com" maxlength="254"><button class="btn" id="send" type="button">Tasdiqlash kodini yuborish</button></div>
+      <div id="codeStep" class="hidden"><p class="muted">Emailingizga yuborilgan 6 xonali kodni kiriting.</p><div class="digits" id="digits"><input class="digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="1-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="2-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="3-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="4-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="5-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="6-raqam"></div><button class="btn" id="verify" type="button">Kodni tasdiqlash</button><button class="btn ghost" id="resend" type="button" disabled>Qayta yuborish (60)</button><button class="btn ghost" id="change" type="button">Emailni o‘zgartirish</button></div>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <div id="profile" class="profile hidden"><strong id="profileName"></strong><div id="profileEmail" class="small"></div><button id="logout" class="btn ghost" type="button">Chiqish</button><button id="delete" class="btn ghost" type="button">Hisobni o‘chirish</button></div>
+      <p class="small">Kirish orqali <a href="/terms">Foydalanish shartlari</a> va <a href="/privacy">Maxfiylik siyosati</a> bilan tanishganingizni bildirasiz.</p>
+    </div>
+    <aside class="panel"><h2>Orif Store haqida</h2><p class="muted">Orif Store — internet orqali mahsulotlarni topish va buyurtma berish uchun ishlab chiqilayotgan onlayn do‘kon. Saytning ochiq ma’lumot sahifalari hisobga kirmasdan ko‘rilishi mumkin.</p><p><a href="/about">Batafsil ma’lumot</a></p><p class="small">Yordam: <a href="mailto:muhammadievorif775@gmail.com">muhammadievorif775@gmail.com</a></p></aside>
+  </section>
+</main>
+<footer><div class="wrap foot"><span>© <span id="year"></span> Orif Store</span><div><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a></div></div></footer>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const digits = [...document.querySelectorAll(".digit")];
+  let email = "", timer = null, seconds = 60;
+  $("year").textContent = new Date().getFullYear();
+  const message = (text, ok=false) => { $("message").textContent=text; $("message").className="message"+(ok?" success":""); };
+  const busy = (button,on,label) => { button.disabled=on; if(on) button.dataset.old=button.textContent; button.textContent=on?label:(button.dataset.old||button.textContent); };
+  async function request(action, body) {
+    const r = await fetch("/api/auth?action="+action,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(body||{})});
+    const data = await r.json().catch(()=>({error:"Server javobi noto‘g‘ri."}));
+    if(!r.ok) throw new Error(data.error||"Xatolik yuz berdi.");
+    return data;
+  }
+  function startTimer(value=60) {
+    clearInterval(timer); seconds=value; $("resend").disabled=true; $("resend").textContent="Qayta yuborish ("+seconds+")";
+    timer=setInterval(()=>{seconds--; $("resend").textContent=seconds>0?"Qayta yuborish ("+seconds+")":"Kodni qayta yuborish"; if(seconds<=0){clearInterval(timer);$("resend").disabled=false;}},1000);
+  }
+  function showCode() { $("emailStep").classList.add("hidden"); $("codeStep").classList.remove("hidden"); digits.forEach(x=>x.value=""); digits[0].focus(); }
+  function showEmail() { clearInterval(timer); $("codeStep").classList.add("hidden"); $("emailStep").classList.remove("hidden"); $("resend").disabled=true; }
+  digits.forEach((input,i)=>{
+    input.addEventListener("input",()=>{input.value=input.value.replace(/\D/g,"").slice(-1);if(input.value&&i<5)digits[i+1].focus();});
+    input.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!input.value&&i>0)digits[i-1].focus();if(e.key==="ArrowLeft"&&i>0)digits[i-1].focus();if(e.key==="ArrowRight"&&i<5)digits[i+1].focus();});
+    input.addEventListener("paste",e=>{const value=(e.clipboardData||window.clipboardData).getData("text").replace(/\D/g,"").slice(0,6);if(value){e.preventDefault();value.split("").forEach((v,j)=>digits[j].value=v);digits[Math.min(value.length,5)].focus();}});
+  });
+  $("send").onclick=async()=>{email=$("email").value.trim().toLowerCase();busy($("send"),true,"Yuborilmoqda…");message("");try{const d=await request("send-otp",{email});showCode();startTimer(d.retryAfter||60);message("Kod emailingizga yuborildi.",true);}catch(e){message(e.message);}finally{busy($("send"),false);}};
+  $("resend").onclick=async()=>{busy($("resend"),true,"Yuborilmoqda…");message("");try{const d=await request("send-otp",{email});startTimer(d.retryAfter||60);message("Yangi kod yuborildi.",true);}catch(e){message(e.message);const wait=Number((e.message.match(/(\d+) soniya/)||[])[1]);if(wait>0)startTimer(wait);}finally{if(seconds<=0){$("resend").disabled=false;$("resend").textContent="Kodni qayta yuborish";}else $("resend").disabled=true;}};
+  $("verify").onclick=async()=>{const code=digits.map(x=>x.value).join("");busy($("verify"),true,"Tekshirilmoqda…");message("");try{await request("verify-otp",{email,code});await loadProfile();message("Hisobga muvaffaqiyatli kirdingiz.",true);}catch(e){message(e.message);}finally{busy($("verify"),false);}};
+  $("change").onclick=()=>{showEmail();message("");};
+  $("google").onclick=()=>{location.href="/api/auth?action=google-start";};
+  $("logout").onclick=async()=>{try{await request("logout");$("profile").classList.add("hidden");message("Hisobdan chiqildi.",true);}catch(e){message(e.message);}};
+  $("delete").onclick=async()=>{if(!confirm("Hisobingiz va Orif Store profil ma’lumotlari o‘chirilsinmi? Bu amalni ortga qaytarib bo‘lmaydi."))return;try{await request("delete-account");$("profile").classList.add("hidden");message("Hisob o‘chirildi.",true);}catch(e){message(e.message);}};
+  async function loadProfile(){const r=await fetch("/api/auth?action=me",{credentials:"same-origin",cache:"no-store"});const d=await r.json();if(d.user){$("profile").classList.remove("hidden");$("profileName").textContent=d.user.name||"Orif Store foydalanuvchisi";$("profileEmail").textContent=d.user.email;}else $("profile").classList.add("hidden");}
+  loadProfile().catch(()=>{});
+  const params=new URLSearchParams(location.search);if(params.get("auth")==="success")message("Google orqali hisobga kirdingiz.",true);if(params.has("auth_error"))message("Google orqali kirish yakunlanmadi. Qayta urinib ko‘ring.");if(params.has("auth")||params.has("auth_error"))history.replaceState({}, "", "/");
+})();
+</script>
+</body></html>
