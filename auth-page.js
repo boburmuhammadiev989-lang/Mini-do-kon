@@ -21,9 +21,9 @@ function cooldown(seconds=60){
 function codeValue(){return [1,2,3,4,5,6].map(n=>$("code"+n).value).join("");}
 const codeInputs=[1,2,3,4,5,6].map(n=>$("code"+n));
 codeInputs.forEach((el,i)=>{
- el.addEventListener("input",()=>{el.value=el.value.replace(/\\D/g,"").slice(-1);if(el.value&&i<5)codeInputs[i+1].focus();});
+ el.addEventListener("input",()=>{el.value=el.value.replace(/\D/g,"").slice(-1);if(el.value&&i<5)codeInputs[i+1].focus();});
  el.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!el.value&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowLeft"&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowRight"&&i<5)codeInputs[i+1].focus();});
- el.addEventListener("paste",e=>{const digits=(e.clipboardData?.getData("text")||"").replace(/\\D/g,"").slice(0,6);if(!digits)return;e.preventDefault();digits.split("").forEach((d,j)=>codeInputs[j].value=d);codeInputs[Math.min(digits.length,5)].focus();});
+ el.addEventListener("paste",e=>{const digits=(e.clipboardData?.getData("text")||"").replace(/\D/g,"").slice(0,6);if(!digits)return;e.preventDefault();digits.split("").forEach((d,j)=>codeInputs[j].value=d);codeInputs[Math.min(digits.length,5)].focus();});
 });
 function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
 async function pollTelegram(){
@@ -59,14 +59,14 @@ $("sendCode").addEventListener("click",async()=>{
  catch(e){setMessage(e.message,true);}
 });
 $("verify").addEventListener("click",async()=>{
- const code=$("code").value.replace(/\D/g,"");
+ const code=codeValue();
  if(!identifier||code.length!==6){setMessage("6 xonali kodni to‘liq kiriting.",true);return;}
  $("verify").disabled=true;
  try{await request("verify-otp","POST",{identifier,code});stopPolling();setMessage("Tasdiqlandi. Do‘konga yo‘naltirilmoqda…");location.href="/?auth=success";}
  catch(e){setMessage(e.message,true);}
  finally{$("verify").disabled=false;}
 });
-$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=true;$("codePanel").hidden=true;$("code").value="";setMessage("Qayta boshlash uchun Telegram tugmasini bosing.");});
+$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=true;$("codePanel").hidden=true;codeInputs.forEach(el=>el.value="");setMessage("Qayta boshlash uchun Telegram tugmasini bosing.");});
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
