@@ -307,10 +307,11 @@ async function me(req, res) {
 }
 
 export default async function handler(req, res) {
+  let action = "unknown";
   try {
     const missing = requireConfig();
     if (missing.length) return json(res, 503, { error: "Server sozlamalari to‘liq emas.", missing });
-    const action = new URL(req.url, site()).searchParams.get("action") || "me";
+    action = new URL(req.url, site()).searchParams.get("action") || "me";
     if (action === "google-start" && req.method === "GET") return await googleStart(res);
     if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
     if (action === "telegram-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramOnboarding(res); }
@@ -355,6 +356,12 @@ export default async function handler(req, res) {
     return json(res, 404, { error: "Endpoint topilmadi." });
   } catch (error) {
     const status = error.message === "Request too large" ? 413 : 500;
+    const errorName = String(error?.name || "Error").slice(0, 60);
+    const errorMessage = String(error?.message || "Unknown error")
+      .replace(/Bearer\\s+\\S+/gi, "Bearer [redacted]")
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[email]")
+      .slice(0, 200);
+    console.error("[Orif Store API]", { action, errorName, errorMessage });
     return json(res, status, { error: status === 413 ? "So‘rov hajmi katta." : "Serverda xatolik yuz berdi. Keyinroq urinib ko‘ring." });
   }
 }
