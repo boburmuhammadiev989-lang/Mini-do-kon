@@ -40,6 +40,28 @@
 .consent-link{padding:13px 8px;text-align:center;border:1px solid #dce7de;border-radius:12px;background:#f4faf5;color:#17502d;text-decoration:none;font-weight:750}
 .consent-check{display:flex;gap:10px;padding:10px 0;font-size:14px;color:#344238}.consent-check input{width:18px;height:18px;accent-color:#168b43;flex:none}
 body.consent-open{overflow:hidden}@media(max-width:440px){.consent-links{grid-template-columns:1fr}}
+
+/* Refined storefront visual system */
+body{background:#f3f7f3}header{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:#0d1711f2}
+.nav{min-height:76px}.brand{font-size:24px;letter-spacing:-1.2px}
+.nav a:not(.brand){padding:9px 12px;border-radius:9px;transition:background .2s,color .2s}.nav a:not(.brand):hover{background:#ffffff14;color:#fff}
+.hero{position:relative;overflow:hidden;padding:clamp(76px,11vw,132px) 0 100px;background:radial-gradient(ellipse at 85% 18%,#b7edc7 0,transparent 34%),radial-gradient(ellipse at 8% 95%,#e0f5e5 0,transparent 36%),linear-gradient(135deg,#fff 0%,#f1f8f2 55%,#eaf6ed 100%)}
+.hero:after{content:"";position:absolute;width:330px;height:330px;border:1px solid #168b431c;border-radius:50%;right:-110px;bottom:-210px;box-shadow:0 0 0 35px #168b4308,0 0 0 75px #168b4305;pointer-events:none}.hero .wrap{position:relative;z-index:1}
+.hero h1{max-width:760px;font-size:clamp(42px,7.6vw,78px);letter-spacing:-4px}.eyebrow{letter-spacing:1.8px}.lead{font-size:clamp(17px,2vw,20px);line-height:1.7}
+.section{padding-top:54px}.section h2{font-size:30px}.catalog{padding:38px 26px;border:1px solid #dce8de;border-radius:22px;box-shadow:0 16px 45px #173b2210;text-align:left}
+.catalog strong{font-size:20px;color:#17291d}.auth{gap:24px;margin-top:28px}.panel{border:1px solid #e0e9e2;border-radius:22px;padding:clamp(22px,3vw,32px);box-shadow:0 16px 48px #1020160b}
+.panel h2{font-size:24px;letter-spacing:-.7px}.field{border-radius:12px;padding:14px 15px;background:#fbfdfb}.btn{border-radius:12px;padding:14px 17px;transition:transform .18s,filter .18s,box-shadow .18s}
+.btn:not(:disabled):hover{filter:brightness(1.04);transform:translateY(-1px);box-shadow:0 8px 20px #168b4325}.btn.secondary{background:#17251b}.btn.ghost{background:#edf5ee}
+footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6px 0}
+.consent-overlay{background:rgba(4,15,8,.78);backdrop-filter:blur(12px);padding:20px}.consent-card{border:1px solid #e4eee6;border-radius:26px;padding:clamp(22px,5vw,34px);box-shadow:0 30px 100px #0007;animation:consentIn .28s ease-out}
+.consent-card:before{content:"";display:block;width:54px;height:5px;border-radius:8px;background:linear-gradient(90deg,#168b43,#7de69a);margin-bottom:22px}
+.consent-card h2{font-size:clamp(24px,5vw,30px);letter-spacing:-.8px}.consent-card p{line-height:1.65}
+.consent-link{border-color:#dce9df;background:linear-gradient(180deg,#f8fcf8,#eef7f0);transition:transform .18s,border-color .18s}.consent-link:hover{transform:translateY(-2px);border-color:#86c99a}
+.consent-check{align-items:flex-start;line-height:1.5}.consent-check input{margin-top:2px}
+@keyframes consentIn{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:700px){.nav{padding:12px 0;align-items:flex-start;flex-direction:column;gap:7px}.nav .links{display:flex;flex-wrap:wrap;gap:4px}.nav .links a{margin:0;padding:7px 9px}.hero{padding:64px 0 72px}.hero h1{letter-spacing:-2.4px}.catalog{text-align:left}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 <body>
@@ -69,7 +91,7 @@ body.consent-open{overflow:hidden}@media(max-width:440px){.consent-links{grid-te
     <aside class="panel"><h2>Orif Store haqida</h2><p class="muted">Orif Store — internet orqali mahsulotlarni topish va buyurtma berish uchun ishlab chiqilayotgan onlayn do‘kon. Saytning ochiq ma’lumot sahifalari hisobga kirmasdan ko‘rilishi mumkin.</p><p><a href="/about">Batafsil ma’lumot</a></p><p class="small">Yordam: <a href="mailto:support@orif.store">support@orif.store</a> · <a href="mailto:muhammadievorif775@gmail.com">muhammadievorif775@gmail.com</a></p></aside>
   </section>
 <section class="wrap section"><div class="panel"><h2>Yordam va qo‘llab-quvvatlash</h2><p class="muted">Savol va murojaatlar uchun Support markazi.</p><a class="btn" style="display:block;text-align:center;text-decoration:none" href="/support">Support markazi</a></div></section></main>
-<footer><div class="wrap foot"><span>© <span id="year"></span> Orif Store</span><div><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a></div></div></footer>
+<footer><div class="wrap foot"><span>© <span id="year"></span> Orif Store</span><div><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a><a href="/support">Support</a><a href="#" id="consentSettings">Rozilik sozlamalari</a></div></div></footer>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -79,6 +101,7 @@ body.consent-open{overflow:hidden}@media(max-width:440px){.consent-links{grid-te
   let accepted="";try{accepted=localStorage.getItem(consentKey)||"";}catch{}
   if(accepted!==CONSENT_VERSION){overlay.hidden=false;document.body.classList.add("consent-open");}
   privacyBox.addEventListener("change",updateConsent);termsBox.addEventListener("change",updateConsent);
+  const consentSettings=$("consentSettings");if(consentSettings)consentSettings.addEventListener("click",e=>{e.preventDefault();privacyBox.checked=false;termsBox.checked=false;updateConsent();overlay.hidden=false;document.body.classList.add("consent-open");});
   accept.addEventListener("click",()=>{if(!(privacyBox.checked&&termsBox.checked))return;try{localStorage.setItem(consentKey,CONSENT_VERSION);}catch{}overlay.hidden=true;document.body.classList.remove("consent-open");});
   const digits = [...document.querySelectorAll(".digit")];
   let email = "", timer = null, seconds = 60;
