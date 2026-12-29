@@ -123,7 +123,7 @@ async function finishProfile(chatId, state) {
   await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
   await updateOnboarding(state.token, { status: "otp_sent", telegramId });
   await putState(chatId, { ...state, step: "complete" });
-  await send(chatId, "Profilingiz saqlandi.\\n\\nOrif Store saytiga kiriting:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", { reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] } });
+  await send(chatId, "Profilingiz saqlandi.\n\nOrif Store saytiga kiriting:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", { reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] } });
 }
 async function handleMessage(message) {
   const chatId = message.chat?.id;
