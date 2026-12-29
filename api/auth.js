@@ -219,6 +219,7 @@ async function googleCallback(req, res) {
   const email = String(info.email).toLowerCase();
   const user = (await getUser(email)) || { email, createdAt: new Date().toISOString() };
   user.name = info.name || user.name || email.split("@")[0];
+  user.authProvider = "google";
   user.googleSub = info.sub;
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "google" };
