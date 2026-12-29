@@ -192,7 +192,7 @@ async function handleCallback(query) {
 export default async function handler(req, res) {
   try {
     if (req.method === "GET" && new URL(req.url, site()).searchParams.get("setup") === "1") {
-      if (!env("BOT_TOKEN")) return res.status(503).json({ ok: false, error: "BOT_TOKEN missing" });
+      if (!env("BOT_TOKEN")) { res.statusCode = 503; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: false, error: "BOT_TOKEN missing" })); }
       const secret = sha(env("BOT_TOKEN"));
       const result = await telegram("setWebhook", {
         url: site() + "/api/telegram-webhook",
@@ -200,21 +200,21 @@ export default async function handler(req, res) {
         allowed_updates: ["message", "callback_query"],
         drop_pending_updates: false
       });
-      return res.status(200).json({ ok: true, webhook: result });
+      res.statusCode = 200; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: true, webhook: result }));
     }
-    if (req.method !== "POST") return res.status(405).json({ ok: false });
+    if (req.method !== "POST") { res.statusCode = 405; return res.end(JSON.stringify({ ok: false })); }
     const expected = sha(env("BOT_TOKEN"));
     const supplied = String(req.headers["x-telegram-bot-api-secret-token"] || "");
-    if (!env("BOT_TOKEN") || supplied !== expected) return res.status(401).json({ ok: false });
+    if (!env("BOT_TOKEN") || supplied !== expected) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false })); }
     let raw = "";
     for await (const chunk of req) raw += chunk.toString("utf8");
-    if (raw.length > 100000) return res.status(413).json({ ok: false });
+    if (raw.length > 100000) { res.statusCode = 413; return res.end(JSON.stringify({ ok: false })); }
     const update = JSON.parse(raw || "{}");
     if (update.message) await handleMessage(update.message);
     if (update.callback_query) await handleCallback(update.callback_query);
-    return res.status(200).json({ ok: true });
+    res.statusCode = 200; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: true }));
   } catch (error) {
     console.error("Telegram webhook error:", error.message);
-    return res.status(500).json({ ok: false });
+    res.statusCode = 500; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: false }));
   }
 }
