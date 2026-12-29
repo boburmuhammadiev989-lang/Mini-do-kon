@@ -97,6 +97,24 @@ async function begin(chatId, token) {
       return;
     }
     const user = JSON.parse(existingUser);
+    const profile = user.profile || {};
+    const complete = Boolean(profile.firstName && profile.lastName && profile.phone && profile.country && profile.city && profile.address);
+    if (!complete) {
+      const state = {
+        token,
+        step: "firstName",
+        mode: "quick_login",
+        existingUser: user,
+        profile: { ...profile },
+        consent: { privacy: Boolean(profile.consent?.privacy), terms: Boolean(profile.consent?.terms) },
+        chatId: String(chatId),
+        username: user.username || ""
+      };
+      await putState(chatId, state);
+      await updateOnboarding(token, { status: "collecting", telegramId, purpose: "quick_login" });
+      await send(chatId, "Hisobingiz topildi, lekin profil ma’lumotlari to‘liq emas. Kirishni davom ettirish uchun ularni to‘ldiring.\\n\\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
+      return;
+    }
     const code = String(randomInt(0, 1000000)).padStart(6, "0");
     const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
     await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
@@ -104,7 +122,6 @@ async function begin(chatId, token) {
     await send(chatId, "Orif Store’ga tezkor kirish kodingiz:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
       reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] }
     });
-    return;
   }
   if (onboard.status !== "waiting") {
     await send(chatId, "Bu ro‘yxatdan o‘tish sessiyasi allaqachon ishlatilmoqda. Saytga qayting.");
@@ -118,12 +135,17 @@ async function begin(chatId, token) {
 async function finishProfile(chatId, state) {
   const telegramId = String(chatId);
   const profile = state.profile;
+  const existing = state.existingUser || {};
+  const priorConsent = existing.profile?.consent || {};
+  const consentAccepted = state.consent?.privacy && state.consent?.terms;
   const user = {
+    ...existing,
     authProvider: "telegram",
     telegramId,
     name: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
-    username: state.username || "",
+    username: state.username || existing.username || "",
     profile: {
+      ...profile,
       firstName: profile.firstName,
       lastName: profile.lastName,
       phone: profile.phone,
@@ -131,15 +153,15 @@ async function finishProfile(chatId, state) {
       city: profile.city,
       address: profile.address,
       location: profile.location || null,
-      consent: {
+      consent: consentAccepted ? {
         privacy: true,
         terms: true,
         version: "2026-12-29-telegram-v1",
         acceptedAt: new Date().toISOString()
-      },
+      } : priorConsent,
       updatedAt: new Date().toISOString()
     },
-    createdAt: new Date().toISOString()
+    createdAt: existing.createdAt || new Date().toISOString()
   };
   const code = String(randomInt(0, 1000000)).padStart(6, "0");
   const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "telegram" };
@@ -201,7 +223,13 @@ async function handleMessage(message) {
     } else if (text.toLowerCase() !== "o‘tkazib yuborish" && text.toLowerCase() !== "o'tkazib yuborish") {
       return send(chatId, "GPS ixtiyoriy. Joylashuv tugmasini bosing yoki «O‘tkazib yuborish» deb yozing.");
     }
-    state.profile = profile; state.step = "consent"; await putState(chatId, state);
+    state.profile = profile;
+    if (state.mode === "quick_login" && state.consent?.privacy && state.consent?.terms) {
+      await putState(chatId, state);
+      await send(chatId, "Profil ma’lumotlari yangilandi. Kirish kodi tayyorlanmoqda…", { reply_markup: { remove_keyboard: true } });
+      return finishProfile(chatId, state);
+    }
+    state.step = "consent"; await putState(chatId, state);
     return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\n\nMaxfiylik: " + site() + "/privacy\nFoydalanish shartlari: " + site() + "/terms", {
       reply_markup: { inline_keyboard: [
         [{ text: "Maxfiylik siyosatiga roziman", callback_data: "consent:privacy" }],
