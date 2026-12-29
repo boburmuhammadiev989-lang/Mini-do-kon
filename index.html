@@ -36,12 +36,12 @@
     footer{background:#101812;color:#c8d4cb;padding:26px 0;font-size:13px}footer .foot{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}footer a{color:#d5e2d8;margin-right:14px;text-decoration:none}
     @media(max-width:700px){.hero{padding:54px 0 44px}h1{letter-spacing:-2px}.auth{grid-template-columns:1fr}.nav{height:auto;min-height:68px}.nav .links a{margin-left:10px;font-size:12px}.panel{padding:20px}}
   
-.consent-overlay{position:fixed;inset:0;z-index:9999;background:#07130bd9;backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
-.consent-overlay[hidden]{display:none}.consent-card{width:min(520px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:24px;padding:28px;box-shadow:0 25px 80px #0005}
+.consent-overlay{position:fixed;inset:0;z-index:9999;background:#07130bd9;backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:18px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.consent-overlay[hidden]{display:none}.consent-card{width:min(520px,100%);max-height:none;overflow:visible;margin:auto;background:#fff;border-radius:24px;padding:28px;box-shadow:0 25px 80px #0005}
 .consent-card h2{font-size:25px;line-height:1.2;margin:8px 0}.consent-card p{color:#657168}.consent-links{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
 .consent-link{padding:13px 8px;text-align:center;border:1px solid #dce7de;border-radius:12px;background:#f4faf5;color:#17502d;text-decoration:none;font-weight:750}
 .consent-check{display:flex;gap:10px;padding:10px 0;font-size:14px;color:#344238}.consent-check input{width:18px;height:18px;accent-color:#168b43;flex:none}
-body.consent-open{overflow:hidden}@media(max-width:440px){.consent-links{grid-template-columns:1fr}}
+body.consent-open{overflow:auto}@media(max-width:440px){.consent-links{grid-template-columns:1fr}.consent-overlay{padding:12px}.consent-card{padding:22px 18px}}
 
 /* Refined storefront visual system */
 body{background:#f3f7f3}header{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:#0d1711f2}
