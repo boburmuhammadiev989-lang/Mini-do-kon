@@ -125,7 +125,15 @@ async function sendEmail(to, code) {
       html
     })
   });
-  if (!response.ok) throw new Error("Email could not be sent");
+  if (!response.ok) {
+    const responseText = await response.text().catch(() => "");
+    let providerMessage = "Email provider rejected the request";
+    try {
+      const payload = JSON.parse(responseText);
+      providerMessage = payload.message || payload.error || providerMessage;
+    } catch {}
+    throw new Error("Resend HTTP " + response.status + ": " + String(providerMessage).slice(0, 140));
+  }
 }
 async function sendOtp(req, res, body) {
   const email = String(body.email || "").trim().toLowerCase();
@@ -289,6 +297,12 @@ async function startTelegramOnboarding(res) {
   await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", createdAt: Date.now() }), "EX", 1800);
   return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
 }
+async function startTelegramQuickLogin(res) {
+  if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot sozlanmagan." });
+  const token = randomBytes(24).toString("hex");
+  await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", purpose: "quick_login", createdAt: Date.now() }), "EX", 1800);
+  return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
+}
 async function telegramOnboardingStatus(req, res) {
   const token = new URL(req.url, site()).searchParams.get("token") || "";
   if (!/^[a-f0-9]{48}$/.test(token)) return json(res, 400, { error: "Sessiya havolasi noto‘g‘ri." });
@@ -316,6 +330,7 @@ export default async function handler(req, res) {
     if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
     if (action === "telegram-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramOnboarding(res); }
     if (action === "telegram-status" && req.method === "GET") return await telegramOnboardingStatus(req, res);
+    if (action === "telegram-quick-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramQuickLogin(res); }
     if (action === "me" && req.method === "GET") return await me(req, res);
     if (action === "logout" && req.method === "POST") {
       clearCookie(res, "orif_session");
