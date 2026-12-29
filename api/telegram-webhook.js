@@ -30,7 +30,25 @@ async function telegram(method, body) {
   return data.result;
 }
 async function send(chatId, text, extra = {}) {
-  return telegram("sendMessage", { chat_id: chatId, text, ...extra });
+  const lang = String(await redis("GET", "orif:tg:lang:" + chatId) || "uz");
+  const phrases = {
+    "Orif Store ro‘yxatdan o‘tish.\\n\\n1/7. Ismingizni kiriting:": {
+      tg:"Orif Store сабти ном.\\n\\n1/7. Номи худро ворид кунед:",
+      ru:"Регистрация Orif Store.\\n\\n1/7. Введите имя:",
+      tr:"Orif Store kaydı.\\n\\n1/7. Adınızı girin:",
+      en:"Orif Store registration.\\n\\n1/7. Enter your first name:"
+    },
+    "2/7. Familiyangizni kiriting:":{tg:"2/7. Насабатонро ворид кунед:",ru:"2/7. Введите фамилию:",tr:"2/7. Soyadınızı girin:",en:"2/7. Enter your last name:"},
+    "3/7. Telefon raqamingizni pastdagi tugma orqali yuboring. Bu raqam Telegram hisobingizga tegishli bo‘lishi kerak.":{tg:"3/7. Рақами телефони худро бо тугмаи зер фиристед. Рақам бояд ба ҳисоби Telegram-и шумо тааллуқ дошта бошад.",ru:"3/7. Отправьте номер телефона кнопкой ниже. Номер должен принадлежать вашему аккаунту Telegram.",tr:"3/7. Telefon numaranızı aşağıdaki düğmeyle gönderin. Numara Telegram hesabınıza ait olmalıdır.",en:"3/7. Share your phone number using the button below. It must belong to your Telegram account."},
+    "4/7. Mamlakatingizni kiriting (masalan, Türkiye):":{tg:"4/7. Кишвари худро ворид кунед (масалан, Türkiye):",ru:"4/7. Введите страну (например, Türkiye):",tr:"4/7. Ülkenizi girin (ör. Türkiye):",en:"4/7. Enter your country (for example, Türkiye):"},
+    "5/7. Shahar yoki tumanni kiriting:":{tg:"5/7. Шаҳр ё ноҳияро ворид кунед:",ru:"5/7. Введите город или район:",tr:"5/7. Şehir veya ilçeyi girin:",en:"5/7. Enter your city or district:"},
+    "6/7. To‘liq yetkazib berish manzilingizni kiriting (ko‘cha, uy, xonadon va mo‘ljal):":{tg:"6/7. Суроғаи пурраи расониданро ворид кунед:",ru:"6/7. Введите полный адрес доставки:",tr:"6/7. Tam teslimat adresinizi girin:",en:"6/7. Enter your full delivery address:"},
+    "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\\n\\nMaxfiylik: ":{tg:"7/7. Ҳуҷҷатҳои зеринро хонед ва ба ҳар ду алоҳида розӣ шавед:\\n\\nМахфият: ",ru:"7/7. Прочитайте документы и отдельно подтвердите оба согласия:\\n\\nКонфиденциальность: ",tr:"7/7. Belgeleri okuyun ve iki onayı ayrı ayrı verin:\\n\\nGizlilik: ",en:"7/7. Read the documents and give both consents separately:\\n\\nPrivacy: "},
+    "Tasdiqlash kodi yuborilgan. Kodni Orif Store saytiga kiriting.":{tg:"Рамзи тасдиқ фиристода шуд. Онро дар сайти Orif Store ворид кунед.",ru:"Код отправлен. Введите его на сайте Orif Store.",tr:"Doğrulama kodu gönderildi. Kodu Orif Store sitesine girin.",en:"Your verification code was sent. Enter it on the Orif Store website."}
+  };
+  let localized = text;
+  if (lang !== "uz" && phrases[text]?.[lang]) localized = phrases[text][lang];
+  return telegram("sendMessage", { chat_id: chatId, text: localized, ...extra });
 }
 const keyboard = (rows, resize = true) => ({ keyboard: [...rows, [{ text: "🌐 Til / Language" }]], resize_keyboard: resize, one_time_keyboard: false });
 const languageNames = { uz: "O‘zbekcha", tg: "Тоҷикӣ", ru: "Русский", tr: "Türkçe", en: "English" };
