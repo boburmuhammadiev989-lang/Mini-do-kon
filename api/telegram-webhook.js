@@ -86,7 +86,7 @@ async function begin(chatId, token) {
   const state = { token, step: "firstName", profile: {}, consent: { privacy: false, terms: false }, chatId: String(chatId) };
   await putState(chatId, state);
   await updateOnboarding(token, { status: "collecting", chatId: String(chatId) });
-  await send(chatId, "Orif Store ro‘yxatdan o‘tish.\n\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([[{ text: "🌐 Til / Language" }]]) });
+  await send(chatId, "Orif Store ro‘yxatdan o‘tish.\n\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
 }
 async function finishProfile(chatId, state) {
   const telegramId = String(chatId);
