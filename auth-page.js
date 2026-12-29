@@ -54,6 +54,9 @@ async function beginTelegramFlow(kind){
   telegramToken=d.token;pollCount=0;
   $("botLink").href=d.botUrl;
   $("telegramPanel").hidden=false;
+  $("copyStartCommand").hidden=false;
+  $("startCommand").hidden=false;
+  $("startCommand").textContent="Agar Telegram’da Start tugmasi chiqmasa, bot chatiga quyidagi buyruqni yuboring: /start "+d.token;
   setMessage(kind==="register"
    ?"Botni oching, profil savollariga javob bering va ikkala hujjatga rozilik bildiring. Kod botga yuboriladi."
    :"Botni oching va Start tugmasini bosing. Agar Telegram hisobingiz Orif Store profiliga ulangan bo‘lsa, 6 xonali kod yuboriladi.");
@@ -79,6 +82,16 @@ $("telegram").addEventListener("click",()=>{
 });
 $("telegramRegister").addEventListener("click",()=>beginTelegramFlow("register"));
 $("telegramQuickLogin").addEventListener("click",()=>beginTelegramFlow("quick"));
+$("copyStartCommand").addEventListener("click",async()=>{
+ const command="/start "+telegramToken;
+ try{
+  await navigator.clipboard.writeText(command);
+  setMessage("Start buyrug‘i nusxalandi. Uni @Playingshop_bot chatiga yuboring.");
+ }catch{
+  $("startCommand").textContent="Nusxalash imkoni bo‘lmadi. Buyruqni qo‘lda yuboring: "+command;
+  setMessage("Bot chatiga yuqoridagi /start buyrug‘ini yuboring.");
+ }
+});
 $("sendCode").addEventListener("click",async()=>{
  const email=$("email").value.trim().toLowerCase();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setMessage("Email manzilini to‘g‘ri kiriting.",true);return;}
@@ -93,7 +106,7 @@ $("verify").addEventListener("click",async()=>{
  catch(e){setMessage(e.message,true);}
  finally{$("verify").disabled=false;}
 });
-$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=false;$("telegramChoices").hidden=false;$("botLink").hidden=true;$("codePanel").hidden=true;if(waitTimer){clearInterval(waitTimer);waitTimer=null;}codeInputs.forEach(el=>el.value="");setMessage("Telegram usulini tanlang.");});
+$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=false;$("telegramChoices").hidden=false;$("botLink").hidden=true;$("copyStartCommand").hidden=true;$("startCommand").hidden=true;$("codePanel").hidden=true;if(waitTimer){clearInterval(waitTimer);waitTimer=null;}codeInputs.forEach(el=>el.value="");setMessage("Telegram usulini tanlang.");});
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
