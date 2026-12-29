@@ -1,0 +1,61 @@
+(()=> {
+const $=id=>document.getElementById(id);
+const endpoint="/api/auth?action=";
+let identifier="", telegramToken="", pollTimer=null, pollCount=0;
+const mode=location.pathname.includes("register")?"register":"login";
+const setMessage=(s,bad=false)=>{const el=$("message");el.textContent=s;el.style.color=bad?"#b42318":"#256b3d"};
+async function request(action,method="GET",body){
+ const r=await fetch(endpoint+action,{method,credentials:"same-origin",headers:body?{"Content-Type":"application/json"}:{},body:body?JSON.stringify(body):undefined});
+ const d=await r.json().catch(()=>({error:"Server javobi noto‘g‘ri."}));
+ if(!r.ok)throw new Error(d.error||"So‘rov bajarilmadi.");
+ return d;
+}
+function showCode(who){identifier=who;$("codePanel").hidden=false;$("code").focus();}
+function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
+async function pollTelegram(){
+ try{
+  const d=await request("telegram-status&token="+encodeURIComponent(telegramToken));
+  if(d.status==="otp_sent"){
+   stopPolling();showCode("telegram:"+d.telegramId);
+   setMessage("Telegram botdagi ro‘yxatdan o‘tish tugadi. Bot yuborgan 6 xonali kodni kiriting.");
+  } else if(d.status==="expired"||d.status==="failed"){
+   stopPolling();setMessage("Telegram sessiyasi tugadi. Qayta boshlang.",true);
+  }
+ }catch(e){stopPolling();setMessage(e.message,true);}
+}
+$("google").addEventListener("click",()=>{location.href=endpoint+"google-start"});
+$("telegram").addEventListener("click",async()=>{
+ const btn=$("telegram");btn.disabled=true;setMessage("Telegram ro‘yxatdan o‘tish sessiyasi yaratilmoqda…");
+ try{
+  const d=await request("telegram-start","POST",{});
+  telegramToken=d.token;pollCount=0;
+  $("botLink").href=d.botUrl;$("telegramPanel").hidden=false;
+  setMessage("1. Pastdagi tugma orqali botni oching. 2. Botda ism, familiya, telefon va manzilni kiriting. 3. Maxfiylik va shartlarga alohida rozilik bering. Sahifa kodni kutmoqda.");
+  stopPolling();pollTimer=setInterval(async()=>{
+   pollCount++;await pollTelegram();
+   if(pollCount>300){stopPolling();setMessage("Kutish vaqti tugadi. Telegram orqali qayta ro‘yxatdan o‘ting.",true);}
+  },2000);
+ }catch(e){setMessage(e.message,true);}
+ finally{btn.disabled=false;}
+});
+$("sendCode").addEventListener("click",async()=>{
+ const email=$("email").value.trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setMessage("Email manzilini to‘g‘ri kiriting.",true);return;}
+ try{await request("send-otp","POST",{email});showCode(email);setMessage("Emailingizga 6 xonali kod yuborildi.");}
+ catch(e){setMessage(e.message,true);}
+});
+$("verify").addEventListener("click",async()=>{
+ const code=$("code").value.replace(/\D/g,"");
+ if(!identifier||code.length!==6){setMessage("6 xonali kodni to‘liq kiriting.",true);return;}
+ $("verify").disabled=true;
+ try{await request("verify-otp","POST",{identifier,code});stopPolling();setMessage("Tasdiqlandi. Do‘konga yo‘naltirilmoqda…");location.href="/?auth=success";}
+ catch(e){setMessage(e.message,true);}
+ finally{$("verify").disabled=false;}
+});
+$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=true;$("codePanel").hidden=true;$("code").value="";setMessage("Qayta boshlash uchun Telegram tugmasini bosing.");});
+document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
+$("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
+$("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
+$("switchLink").href=mode==="register"?"/login":"/register";
+$("switchLink").textContent=mode==="register"?"Hisobingiz bormi? Kirish":"Hisobingiz yo‘qmi? Ro‘yxatdan o‘tish";
+})();
