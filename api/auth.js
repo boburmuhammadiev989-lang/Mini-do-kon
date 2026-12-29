@@ -109,6 +109,7 @@ async function readBody(req) {
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
 }
+async function notifyAdmin(message){try{const chat=env("ADMIN_TELEGRAM_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");if(!chat||!env("BOT_TOKEN"))return false;const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:message,disable_web_page_preview:true})});return r.ok}catch{return false}}
 async function sendEmail(to, code) {
   const apiKey = env("RESEND_API_KEY").trim().replace(/^Bearer\\s+/i, "").replace(/^["']|["']$/g, "");
   const mailFrom = env("MAIL_FROM").trim().replace(/^["']|["']$/g, "");
@@ -184,9 +185,12 @@ async function verifyOtp(res, body) {
     return json(res, 400, { error: "Kod noto‘g‘ri. Qayta tekshiring." });
   }
   await redis("DEL", otpKey(identifier));
-  const user = record.pendingUser || (await getUser(identifier)) || { email: identifier, name: identifier.split("@")[0], createdAt: new Date().toISOString() };
+  const existingUser = await getUser(identifier);
+  const isNewUser = !existingUser;
+  const user = record.pendingUser || existingUser || { email: identifier, name: identifier.split("@")[0], createdAt: new Date().toISOString() };
   user.lastLoginAt = new Date().toISOString();
   await saveUser(user);
+  if (isNewUser) await notifyAdmin("YANGI FOYDALANUVCHI\n"+(user.name||user.email||"Telegram foydalanuvchi")+"\nKirish usuli: "+(user.authProvider||"email"));
   const sessionId = user.authProvider === "telegram" ? "telegram:" + user.telegramId : user.email;
   setCookie(res, "orif_session", createSession(sessionId), SESSION_TTL);
   return json(res, 200, { ok: true, user: { email: user.email || "", name: user.name || "", provider: user.authProvider || record.provider || "email" } });
