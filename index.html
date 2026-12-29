@@ -78,7 +78,7 @@ footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6
 <header><div class="wrap nav"><a class="brand" href="/">ORIF <span>STORE</span></a><nav class="links"><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a><a href="/support">Support</a></nav></div></header>
 <main>
   <section class="hero"><div class="wrap"><div class="eyebrow">ORIF STORE · ONLAYN SAVDO</div><h1>Kerakli mahsulotlar — bir joyda.</h1><p class="lead">Orif Store rasmiy sahifasi. Mahsulotlar katalogi va buyurtma xizmatlari bosqichma-bosqich ishga tushirilmoqda.</p></div></section>
-  <section class="section wrap"><h2>Mahsulotlar katalogi</h2><p class="muted">Ochiq sahifa — katalogni ko‘rish uchun hisobga kirish shart emas.</p><div class="catalog"><strong>Katalog ma’lumotlari hali ko‘chirilmadi</strong><span class="muted">Oldingi do‘konning mahsulotlari va buyurtmalari asl manba kodi bilan birga tiklanishi kerak. Hozircha mahsulot yoki narxlar ko‘rsatilmaydi.</span></div></section>
+  <section class="section wrap" id="catalog"><h2>Mahsulotlar katalogi</h2><p class="muted">Ochiq sahifa — katalogni ko‘rish uchun hisobga kirish shart emas.</p><div class="catalog"><strong>Katalog ma’lumotlari hali ko‘chirilmadi</strong><span class="muted">Oldingi do‘konning mahsulotlari va buyurtmalari asl manba kodi bilan birga tiklanishi kerak. Hozircha mahsulot yoki narxlar ko‘rsatilmaydi.</span></div></section>
   <section class="wrap auth">
     <div class="panel">
       <h2>Hisobga kirish</h2><p class="muted">Google orqali yoki emailingizga yuborilgan 6 xonali kod bilan kiring.</p>
@@ -130,7 +130,7 @@ footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6
   });
   $("send").onclick=async()=>{email=$("email").value.trim().toLowerCase();otpIdentifier=email;busy($("send"),true,"Yuborilmoqda…");message("");try{const d=await request("send-otp",{email});showCode("email");startTimer(d.retryAfter||60);message("Kod emailingizga yuborildi.",true);}catch(e){message(e.message);}finally{busy($("send"),false);}};
   $("resend").onclick=async()=>{busy($("resend"),true,"Yuborilmoqda…");message("");try{const d=await request("send-otp",{email});startTimer(d.retryAfter||60);message("Yangi kod yuborildi.",true);}catch(e){message(e.message);const wait=Number((e.message.match(/(\d+) soniya/)||[])[1]);if(wait>0)startTimer(wait);}finally{if(seconds<=0){$("resend").disabled=false;$("resend").textContent="Kodni qayta yuborish";}else $("resend").disabled=true;}};
-  $("verify").onclick=async()=>{const code=digits.map(x=>x.value).join("");busy($("verify"),true,"Tekshirilmoqda…");message("");try{await request("verify-otp",{identifier:otpIdentifier||email,code});await loadProfile();message("Tasdiqlash muvaffaqiyatli. Profilni tekshiring.",true);}catch(e){message(e.message);}finally{busy($("verify"),false);}};
+  $("verify").onclick=async()=>{const code=digits.map(x=>x.value).join("");busy($("verify"),true,"Tekshirilmoqda…");message("");try{await request("verify-otp",{identifier:otpIdentifier||email,code});window.location.replace("/?auth=success#catalog");}catch(e){message(e.message);}finally{busy($("verify"),false);}};
   $("change").onclick=()=>{showEmail();message("");};
   $("google").onclick=()=>{location.href="/api/auth?action=google-start";};
   let telegramPoll=null;
@@ -172,7 +172,17 @@ footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6
   $("delete").onclick=async()=>{if(!confirm("Hisobingiz va Orif Store profil ma’lumotlari o‘chirilsinmi? Bu amalni ortga qaytarib bo‘lmaydi."))return;try{await request("delete-account");$("profile").classList.add("hidden");message("Hisob o‘chirildi.",true);}catch(e){message(e.message);}};
   async function loadProfile(){const r=await fetch("/api/auth?action=me",{credentials:"same-origin",cache:"no-store"});const d=await r.json();if(d.user){$("profileName").textContent=d.user.name||"Orif Store foydalanuvchisi";$("profileEmail").textContent=d.user.email || (d.user.username ? "@"+d.user.username : "Telegram hisobiga ulangan");$("profile").classList.toggle("hidden",!d.user.profile);$("profileForm").classList.toggle("hidden",!!d.user.profile);if(d.user.profile){$("profileAddress").textContent=[d.user.profile.phone,d.user.profile.country,d.user.profile.city,d.user.profile.address].filter(Boolean).join(" · ");}else{const n=(d.user.name||"").split(" ");$("firstName").value=n.shift()||"";$("lastName").value=n.join(" ");}}else{$("profile").classList.add("hidden");$("profileForm").classList.add("hidden");}}
   loadProfile().catch(()=>{});
-  const params=new URLSearchParams(location.search);if(params.get("auth")==="verify-email"){email=params.get("email")||"";otpIdentifier=email;showCode("email");startTimer(60);message("Google hisobingiz tasdiqlandi. Emailga yuborilgan kodni kiriting.",true);}if(params.has("auth_error"))message("Google orqali kirish yakunlanmadi. Qayta urinib ko‘ring.");if(params.has("auth")||params.has("auth_error"))history.replaceState({}, "", "/");
+  const params=new URLSearchParams(location.search);
+  if(params.get("auth")==="success"){
+    loadProfile().then(()=>{
+      message("Hisobga kirish muvaffaqiyatli yakunlandi.",true);
+      const catalog=document.getElementById("catalog");
+      if(catalog) catalog.scrollIntoView({behavior:"smooth",block:"start"});
+    }).catch(()=>message("Kirish yakunlandi, lekin profilni yuklashda xatolik bo‘ldi."));
+  }
+  if(params.get("auth")==="verify-email"){email=params.get("email")||"";otpIdentifier=email;showCode("email");startTimer(60);message("Emailingizga yuborilgan kodni kiriting.",true);}
+  if(params.has("auth_error"))message("Google orqali kirish yakunlanmadi. Qayta urinib ko‘ring.");
+  if(params.has("auth")||params.has("auth_error"))history.replaceState({}, "", "/");
 })();
 </script>
 </body></html>
