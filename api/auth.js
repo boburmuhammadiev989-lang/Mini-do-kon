@@ -267,6 +267,22 @@ async function telegramLogin(res, body) {
   }
   return json(res, 200, { ok: true, challenge: "telegram", telegramId, expiresIn: OTP_TTL });
 }
+
+async function startTelegramOnboarding(res) {
+  if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot sozlanmagan." });
+  const token = randomBytes(24).toString("hex");
+  await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", createdAt: Date.now() }), "EX", 1800);
+  return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
+}
+async function telegramOnboardingStatus(req, res) {
+  const token = new URL(req.url, site()).searchParams.get("token") || "";
+  if (!/^[a-f0-9]{48}$/.test(token)) return json(res, 400, { error: "Sessiya havolasi noto‘g‘ri." });
+  const raw = await redis("GET", "orif:tg:onboard:" + token);
+  if (!raw) return json(res, 404, { error: "Telegram ro‘yxatdan o‘tish sessiyasi tugagan. Qayta boshlang." });
+  const record = JSON.parse(raw);
+  return json(res, 200, { status: record.status, telegramId: record.telegramId || null });
+}
+
 async function me(req, res) {
   const session = readSession(req);
   if (!session) return json(res, 200, { user: null });
@@ -282,7 +298,8 @@ export default async function handler(req, res) {
     const action = new URL(req.url, site()).searchParams.get("action") || "me";
     if (action === "google-start" && req.method === "GET") return await googleStart(res);
     if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
-    if (action === "telegram-login" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await telegramLogin(res, await readBody(req)); }
+    if (action === "telegram-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramOnboarding(res); }
+    if (action === "telegram-status" && req.method === "GET") return await telegramOnboardingStatus(req, res);
     if (action === "me" && req.method === "GET") return await me(req, res);
     if (action === "logout" && req.method === "POST") {
       clearCookie(res, "orif_session");
