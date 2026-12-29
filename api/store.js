@@ -27,7 +27,12 @@ export default async function handler(req,res){
   const u=new URL(req.url,site()), action=u.searchParams.get("action")||"products", s=session(req), body=["POST","PUT","PATCH"].includes(req.method)?await read(req):{};
   if(req.method==="GET"&&action==="products"){
    const all=await allProducts();const active=all.filter(p=>p.active!==false);
-   return json(res,200,{products:active.sort((a,b)=>b.createdAt.localeCompare(a.createdAt))});
+   return json(res,200,{products:active.sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))});
+  }
+  if(req.method==="GET"&&action==="admin-products"){
+   if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
+   const all=await allProducts();
+   return json(res,200,{products:all.sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))});
   }
   if(action==="admin"){
    if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
