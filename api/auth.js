@@ -53,7 +53,7 @@ function readSession(req) {
     return data;
   } catch { return null; }
 }
-function userKey(email) { return "orif:user:" + b64(email.toLowerCase()); }
+function userKey(identifier) { const value = String(identifier).toLowerCase(); return value.startsWith("telegram:") ? "orif:user:telegram:" + value.slice(9) : "orif:user:" + b64(value); }
 function otpKey(email) { return "orif:otp:" + b64(email.toLowerCase()); }
 
 async function redis(...command) {
@@ -80,7 +80,8 @@ async function getUser(email) {
   return raw ? JSON.parse(raw) : null;
 }
 async function saveUser(user) {
-  await redis("SET", userKey(user.email), JSON.stringify(user));
+  const identifier = user.authProvider === "telegram" ? "telegram:" + user.telegramId : user.email;
+  await redis("SET", userKey(identifier), JSON.stringify(user));
 }
 function requireConfig() {
   const missing = [];
@@ -224,12 +225,39 @@ async function googleCallback(req, res) {
   res.setHeader("Location", "/?auth=success");
   res.end();
 }
+async function telegramLogin(res, body) {
+  if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot token serverda sozlanmagan." });
+  const fields = Object.fromEntries(Object.entries(body || {}).filter(([key]) => key !== "hash").map(([key, value]) => [key, String(value)]));
+  const suppliedHash = String(body.hash || "");
+  if (!/^[a-f0-9]{64}$/i.test(suppliedHash) || !fields.id || !fields.auth_date) return json(res, 400, { error: "Telegram ma’lumotlari noto‘g‘ri." });
+  const authDate = Number(fields.auth_date);
+  const now = Math.floor(Date.now() / 1000);
+  if (!Number.isFinite(authDate) || authDate > now + 60 || now - authDate > 86400) return json(res, 401, { error: "Telegram tasdiqlash muddati tugagan. Qayta urinib ko‘ring." });
+  const dataCheckString = Object.keys(fields).sort().map(key => key + "=" + fields[key]).join("\\n");
+  const secretKey = createHash("sha256").update(env("BOT_TOKEN")).digest();
+  const expected = createHmac("sha256", secretKey).update(dataCheckString).digest("hex");
+  const expectedBuffer = Buffer.from(expected, "hex");
+  const actualBuffer = Buffer.from(suppliedHash, "hex");
+  if (expectedBuffer.length !== actualBuffer.length || !timingSafeEqual(expectedBuffer, actualBuffer)) return json(res, 401, { error: "Telegram hisobini tasdiqlab bo‘lmadi." });
+  const telegramId = String(fields.id);
+  if (!/^\\d{1,20}$/.test(telegramId)) return json(res, 400, { error: "Telegram ID noto‘g‘ri." });
+  const identifier = "telegram:" + telegramId;
+  const user = (await getUser(identifier)) || { authProvider: "telegram", telegramId, createdAt: new Date().toISOString() };
+  user.authProvider = "telegram";
+  user.telegramId = telegramId;
+  user.name = [fields.first_name, fields.last_name].filter(Boolean).join(" ") || fields.username || "Telegram foydalanuvchisi";
+  if (fields.username) user.username = fields.username;
+  user.lastLoginAt = new Date().toISOString();
+  await saveUser(user);
+  setCookie(res, "orif_session", createSession(identifier), SESSION_TTL);
+  return json(res, 200, { ok: true, user: { name: user.name, username: user.username || "", provider: "telegram" } });
+}
 async function me(req, res) {
   const session = readSession(req);
   if (!session) return json(res, 200, { user: null });
   const user = await getUser(session.sub);
   if (!user) return json(res, 200, { user: null });
-  return json(res, 200, { user: { email: user.email, name: user.name || "" } });
+  return json(res, 200, { user: { email: user.email || "", name: user.name || "", provider: user.authProvider || "email", username: user.username || "" } });
 }
 
 export default async function handler(req, res) {
@@ -238,7 +266,7 @@ export default async function handler(req, res) {
     if (missing.length) return json(res, 503, { error: "Server sozlamalari to‘liq emas.", missing });
     const action = new URL(req.url, site()).searchParams.get("action") || "me";
     if (action === "google-start" && req.method === "GET") return await googleStart(res);
-    if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
+    if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);\n    if (action === "telegram-login" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await telegramLogin(res, await readBody(req)); }
     if (action === "me" && req.method === "GET") return await me(req, res);
     if (action === "logout" && req.method === "POST") {
       clearCookie(res, "orif_session");
@@ -252,7 +280,7 @@ export default async function handler(req, res) {
     if (action === "delete-account") {
       const session = readSession(req);
       if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
-      await redis("DEL", userKey(session.sub), otpKey(session.sub));
+      await redis("DEL", userKey(session.sub));\n      if (!String(session.sub).startsWith("telegram:")) await redis("DEL", otpKey(session.sub));
       clearCookie(res, "orif_session");
       return json(res, 200, { ok: true });
     }
