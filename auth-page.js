@@ -25,7 +25,8 @@ codeInputs.forEach((el,i)=>{
  el.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!el.value&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowLeft"&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowRight"&&i<5)codeInputs[i+1].focus();});
  el.addEventListener("paste",e=>{const digits=(e.clipboardData?.getData("text")||"").replace(/\D/g,"").slice(0,6);if(!digits)return;e.preventDefault();digits.split("").forEach((d,j)=>codeInputs[j].value=d);codeInputs[Math.min(digits.length,5)].focus();});
 });
-function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}if(waitTimer){clearInterval(waitTimer);waitTimer=null;}}\nfunction startWaitCountdown(){let left=60;const el=$("waitTimer");if(!el)return;el.textContent="Kodni kutish: 60 soniya";if(waitTimer)clearInterval(waitTimer);waitTimer=setInterval(()=>{left--;if(left>0){el.textContent="Kodni kutish: "+left+" soniya";}else{clearInterval(waitTimer);waitTimer=null;el.textContent="60 soniya o‘tdi. Botdagi barcha savollarni yakunlang — kutish davom etadi."; }},1000);}
+function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}if(waitTimer){clearInterval(waitTimer);waitTimer=null;}}
+function startWaitCountdown(){let left=60;const el=$("waitTimer");if(!el)return;el.textContent="Kodni kutish: 60 soniya";if(waitTimer)clearInterval(waitTimer);waitTimer=setInterval(()=>{left--;if(left>0){el.textContent="Kodni kutish: "+left+" soniya";}else{clearInterval(waitTimer);waitTimer=null;el.textContent="60 soniya o‘tdi. Botdagi barcha savollarni yakunlang — kutish davom etadi."; }},1000);}
 async function pollTelegram(){
  try{
   const d=await request("telegram-status&token="+encodeURIComponent(telegramToken));
