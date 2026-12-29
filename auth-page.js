@@ -107,6 +107,8 @@ $("verify").addEventListener("click",async()=>{
  finally{$("verify").disabled=false;}
 });
 $("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=false;$("telegramChoices").hidden=false;$("botLink").hidden=true;$("copyStartCommand").hidden=true;$("startCommand").hidden=true;$("codePanel").hidden=true;if(waitTimer){clearInterval(waitTimer);waitTimer=null;}codeInputs.forEach(el=>el.value="");setMessage("Telegram usulini tanlang.");});
+const initialEmail=new URLSearchParams(location.search).get("email");if(initialEmail&&initialEmail.length<=254) $("email").value=initialEmail;
+$("copyCode").addEventListener("click",async()=>{const code=codeValue();if(code.length!==6){setMessage("Avval 6 xonali kodni kiriting.",true);return;}try{await navigator.clipboard.writeText(code);setMessage("Tasdiqlash kodi nusxalandi.");}catch{setMessage("Nusxalash imkoni bo‘lmadi. Kodni belgilang va qo‘lda nusxalang.",true);}});
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
