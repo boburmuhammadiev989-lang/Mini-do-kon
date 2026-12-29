@@ -64,7 +64,7 @@ async function begin(chatId, token) {
   const state = { token, step: "firstName", profile: {}, consent: { privacy: false, terms: false }, chatId: String(chatId) };
   await putState(chatId, state);
   await updateOnboarding(token, { status: "collecting", chatId: String(chatId) });
-  await send(chatId, "Orif Store ro‘yxatdan o‘tish.\\n\\n1/7. Ismingizni kiriting:", { reply_markup: { remove_keyboard: true } });
+  await send(chatId, "Orif Store ro‘yxatdan o‘tish.\n\n1/7. Ismingizni kiriting:", { reply_markup: { remove_keyboard: true } });
 }
 async function finishProfile(chatId, state) {
   const telegramId = String(chatId);
@@ -97,7 +97,7 @@ async function finishProfile(chatId, state) {
   await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
   await updateOnboarding(state.token, { status: "otp_sent", telegramId });
   await putState(chatId, { ...state, step: "complete" });
-  await send(chatId, "Profilingiz saqlandi.\\n\\nOrif Store saytiga kiriting:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.");
+  await send(chatId, "Profilingiz saqlandi.\n\nOrif Store saytiga kiriting:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.");
 }
 async function handleMessage(message) {
   const chatId = message.chat?.id;
@@ -152,7 +152,7 @@ async function handleMessage(message) {
       return send(chatId, "GPS ixtiyoriy. Joylashuv tugmasini bosing yoki «O‘tkazib yuborish» deb yozing.");
     }
     state.profile = profile; state.step = "consent"; await putState(chatId, state);
-    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\\n\\nMaxfiylik: " + site() + "/privacy\\nFoydalanish shartlari: " + site() + "/terms", {
+    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\n\nMaxfiylik: " + site() + "/privacy\nFoydalanish shartlari: " + site() + "/terms", {
       reply_markup: { inline_keyboard: [
         [{ text: "Maxfiylik siyosatiga roziman", callback_data: "consent:privacy" }],
         [{ text: "Foydalanish shartlariga roziman", callback_data: "consent:terms" }]
