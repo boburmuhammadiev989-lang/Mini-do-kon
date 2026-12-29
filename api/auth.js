@@ -148,28 +148,30 @@ async function sendOtp(req, res, body) {
   return json(res, 200, { ok: true, retryAfter: RESEND_COOLDOWN, expiresIn: OTP_TTL });
 }
 async function verifyOtp(res, body) {
-  const email = String(body.email || "").trim().toLowerCase();
+  const identifier = String(body.identifier || body.email || "").trim().toLowerCase();
+  const isTelegram = identifier.startsWith("telegram:");
   const code = String(body.code || "").replace(/\D/g, "");
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) return json(res, 400, { error: "Email yoki 6 xonali kod noto‘g‘ri." });
-  const raw = await redis("GET", otpKey(email));
+  if ((!isTelegram && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) || !/^\d{6}$/.test(code)) return json(res, 400, { error: "Email yoki 6 xonali kod noto‘g‘ri." });
+  const raw = await redis("GET", otpKey(identifier));
   if (!raw) return json(res, 400, { error: "Kod muddati tugagan. Yangi kod so‘rang." });
   const record = JSON.parse(raw);
   if (record.attempts >= OTP_MAX_ATTEMPTS) {
-    await redis("DEL", otpKey(email));
+    await redis("DEL", otpKey(identifier));
     return json(res, 429, { error: "Urinishlar soni tugadi. Yangi kod so‘rang." });
   }
   const supplied = sha(code + env("SESSION_SECRET"));
   if (supplied !== record.hash) {
     record.attempts += 1;
-    await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
+    await redis("SET", otpKey(identifier), JSON.stringify(record), "EX", OTP_TTL);
     return json(res, 400, { error: "Kod noto‘g‘ri. Qayta tekshiring." });
   }
-  await redis("DEL", otpKey(email));
-  const user = (await getUser(email)) || { email, name: email.split("@")[0], createdAt: new Date().toISOString() };
+  await redis("DEL", otpKey(identifier));
+  const user = record.pendingUser || (await getUser(identifier)) || { email: identifier, name: identifier.split("@")[0], createdAt: new Date().toISOString() };
   user.lastLoginAt = new Date().toISOString();
   await saveUser(user);
-  setCookie(res, "orif_session", createSession(email), SESSION_TTL);
-  return json(res, 200, { ok: true, user: { email: user.email, name: user.name } });
+  const sessionId = user.authProvider === "telegram" ? "telegram:" + user.telegramId : user.email;
+  setCookie(res, "orif_session", createSession(sessionId), SESSION_TTL);
+  return json(res, 200, { ok: true, user: { email: user.email || "", name: user.name || "", provider: user.authProvider || record.provider || "email" } });
 }
 async function googleStart(res) {
   if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !site()) return json(res, 503, { error: "Google OAuth kalitlari sozlanmagan." });
@@ -218,11 +220,13 @@ async function googleCallback(req, res) {
   const user = (await getUser(email)) || { email, createdAt: new Date().toISOString() };
   user.name = info.name || user.name || email.split("@")[0];
   user.googleSub = info.sub;
-  user.lastLoginAt = new Date().toISOString();
-  await saveUser(user);
-  setCookie(res, "orif_session", createSession(email), SESSION_TTL);
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "google" };
+  await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
+  try { await sendEmail(email, code); }
+  catch (error) { await redis("DEL", otpKey(email)); throw error; }
   res.statusCode = 302;
-  res.setHeader("Location", "/?auth=success");
+  res.setHeader("Location", "/?auth=verify-email&email=" + encodeURIComponent(email));
   res.end();
 }
 async function telegramLogin(res, body) {
@@ -247,17 +251,27 @@ async function telegramLogin(res, body) {
   user.telegramId = telegramId;
   user.name = [fields.first_name, fields.last_name].filter(Boolean).join(" ") || fields.username || "Telegram foydalanuvchisi";
   if (fields.username) user.username = fields.username;
-  user.lastLoginAt = new Date().toISOString();
-  await saveUser(user);
-  setCookie(res, "orif_session", createSession(identifier), SESSION_TTL);
-  return json(res, 200, { ok: true, user: { name: user.name, username: user.username || "", provider: "telegram" } });
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const challengeKey = otpKey(identifier);
+  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "telegram" };
+  await redis("SET", challengeKey, JSON.stringify(record), "EX", OTP_TTL);
+  const sent = await fetch("https://api.telegram.org/bot" + env("BOT_TOKEN") + "/sendMessage", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: telegramId, text: "Orif Store tasdiqlash kodingiz: " + code + "\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang." })
+  });
+  const sentData = await sent.json().catch(() => ({}));
+  if (!sent.ok || !sentData.ok) {
+    await redis("DEL", challengeKey);
+    return json(res, 400, { error: "Botga kod yuborilmadi. Avval @Playingshop_bot botiga /start yuboring." });
+  }
+  return json(res, 200, { ok: true, challenge: "telegram", telegramId, expiresIn: OTP_TTL });
 }
 async function me(req, res) {
   const session = readSession(req);
   if (!session) return json(res, 200, { user: null });
   const user = await getUser(session.sub);
   if (!user) return json(res, 200, { user: null });
-  return json(res, 200, { user: { email: user.email || "", name: user.name || "", provider: user.authProvider || "email", username: user.username || "" } });
+  return json(res, 200, { user: { email: user.email || "", name: user.name || "", provider: user.authProvider || "email", username: user.username || "", profile: user.profile || null } });
 }
 
 export default async function handler(req, res) {
@@ -278,6 +292,25 @@ export default async function handler(req, res) {
     const body = await readBody(req);
     if (action === "send-otp") return await sendOtp(req, res, body);
     if (action === "verify-otp") return await verifyOtp(res, body);
+    if (action === "save-profile") {
+      const session = readSession(req);
+      if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
+      const user = await getUser(session.sub);
+      if (!user) return json(res, 404, { error: "Hisob topilmadi." });
+      const firstName = String(body.firstName || "").trim().slice(0, 80);
+      const lastName = String(body.lastName || "").trim().slice(0, 80);
+      const phone = String(body.phone || "").trim().slice(0, 30);
+      const country = String(body.country || "").trim().slice(0, 80);
+      const city = String(body.city || "").trim().slice(0, 100);
+      const address = String(body.address || "").trim().slice(0, 500);
+      if (!firstName || !lastName || !/^\+?[0-9 ()-]{7,25}$/.test(phone) || !country || !city || !address) return json(res, 400, { error: "Barcha majburiy profil maydonlarini to‘ldiring." });
+      if (body.privacyConsent !== true || body.termsConsent !== true) return json(res, 400, { error: "Maxfiylik siyosati va foydalanish shartlariga rozilik kerak." });
+      const lat = Number(body.latitude), lng = Number(body.longitude);
+      user.name = firstName + " " + lastName;
+      user.profile = { firstName, lastName, phone, country, city, address, location: Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { latitude: lat, longitude: lng } : null, consent: { privacy: true, terms: true, version: String(body.consentVersion || "2026-12-29-v2"), acceptedAt: new Date().toISOString() }, updatedAt: new Date().toISOString() };
+      await saveUser(user);
+      return json(res, 200, { ok: true, user: { name: user.name, profile: user.profile } });
+    }
     if (action === "delete-account") {
       const session = readSession(req);
       if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
