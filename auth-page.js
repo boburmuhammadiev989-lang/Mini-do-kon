@@ -54,11 +54,11 @@ async function beginTelegramFlow(kind){
   telegramToken=d.token;pollCount=0;
   $("botLink").href=d.botUrl;
   $("telegramPanel").hidden=false;
-  startWaitCountdown();
   setMessage(kind==="register"
    ?"Botni oching, profil savollariga javob bering va ikkala hujjatga rozilik bildiring. Kod botga yuboriladi."
    :"Botni oching va Start tugmasini bosing. Agar Telegram hisobingiz Orif Store profiliga ulangan bo‘lsa, 6 xonali kod yuboriladi.");
   stopPolling();
+  startWaitCountdown();
   pollTimer=setInterval(async()=>{
    pollCount++;
    await pollTelegram(kind);
