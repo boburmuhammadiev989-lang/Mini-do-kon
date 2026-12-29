@@ -10,7 +10,21 @@ async function request(action,method="GET",body){
  if(!r.ok)throw new Error(d.error||"So‘rov bajarilmadi.");
  return d;
 }
-function showCode(who){identifier=who;$("codePanel").hidden=false;$("code").focus();}
+function showCode(who){identifier=who;$("codePanel").hidden=false;$("code1").focus();}
+let resendInterval=null;
+function cooldown(seconds=60){
+ if(resendInterval)clearInterval(resendInterval);
+ const btn=$("sendCode");let left=Math.max(1,Number(seconds)||60);btn.disabled=true;
+ const tick=()=>{btn.textContent="Qayta yuborish ("+left+"s)";if(left<=0){clearInterval(resendInterval);resendInterval=null;btn.disabled=false;btn.textContent="Kodni qayta yuborish";return;}left--;};
+ tick();resendInterval=setInterval(tick,1000);
+}
+function codeValue(){return [1,2,3,4,5,6].map(n=>$("code"+n).value).join("");}
+const codeInputs=[1,2,3,4,5,6].map(n=>$("code"+n));
+codeInputs.forEach((el,i)=>{
+ el.addEventListener("input",()=>{el.value=el.value.replace(/\\D/g,"").slice(-1);if(el.value&&i<5)codeInputs[i+1].focus();});
+ el.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!el.value&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowLeft"&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowRight"&&i<5)codeInputs[i+1].focus();});
+ el.addEventListener("paste",e=>{const digits=(e.clipboardData?.getData("text")||"").replace(/\\D/g,"").slice(0,6);if(!digits)return;e.preventDefault();digits.split("").forEach((d,j)=>codeInputs[j].value=d);codeInputs[Math.min(digits.length,5)].focus();});
+});
 function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
 async function pollTelegram(){
  try{
@@ -41,7 +55,7 @@ $("telegram").addEventListener("click",async()=>{
 $("sendCode").addEventListener("click",async()=>{
  const email=$("email").value.trim().toLowerCase();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setMessage("Email manzilini to‘g‘ri kiriting.",true);return;}
- try{await request("send-otp","POST",{email});showCode(email);setMessage("Emailingizga 6 xonali kod yuborildi.");}
+ try{const d=await request("send-otp","POST",{email});showCode(email);cooldown(d.retryAfter||60);setMessage("Emailingizga 6 xonali kod yuborildi.");}
  catch(e){setMessage(e.message,true);}
 });
 $("verify").addEventListener("click",async()=>{
