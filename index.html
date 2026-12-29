@@ -33,10 +33,25 @@
     .hidden{display:none!important}.profile{background:#f5faf6;border:1px solid #dce9de;padding:15px;border-radius:12px;margin-top:15px}
     footer{background:#101812;color:#c8d4cb;padding:26px 0;font-size:13px}footer .foot{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap}footer a{color:#d5e2d8;margin-right:14px;text-decoration:none}
     @media(max-width:700px){.hero{padding:54px 0 44px}h1{letter-spacing:-2px}.auth{grid-template-columns:1fr}.nav{height:auto;min-height:68px}.nav .links a{margin-left:10px;font-size:12px}.panel{padding:20px}}
-  </style>
+  
+.consent-overlay{position:fixed;inset:0;z-index:9999;background:#07130bd9;backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:18px}
+.consent-overlay[hidden]{display:none}.consent-card{width:min(520px,100%);max-height:90vh;overflow:auto;background:#fff;border-radius:24px;padding:28px;box-shadow:0 25px 80px #0005}
+.consent-card h2{font-size:25px;line-height:1.2;margin:8px 0}.consent-card p{color:#657168}.consent-links{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.consent-link{padding:13px 8px;text-align:center;border:1px solid #dce7de;border-radius:12px;background:#f4faf5;color:#17502d;text-decoration:none;font-weight:750}
+.consent-check{display:flex;gap:10px;padding:10px 0;font-size:14px;color:#344238}.consent-check input{width:18px;height:18px;accent-color:#168b43;flex:none}
+body.consent-open{overflow:hidden}@media(max-width:440px){.consent-links{grid-template-columns:1fr}}
+</style>
 </head>
 <body>
-<header><div class="wrap nav"><a class="brand" href="/">ORIF <span>STORE</span></a><nav class="links"><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a></nav></div></header>
+<div id="consentOverlay" class="consent-overlay" role="dialog" aria-modal="true" aria-labelledby="consentTitle" hidden>
+<section class="consent-card"><div class="eyebrow">ORIF STORE · MUHIM</div><h2 id="consentTitle">Davom etishdan oldin rozilik bering</h2>
+<p>Saytdan foydalanishdan avval quyidagi hujjatlarni o‘qib chiqing. Ikkala shartga ham alohida rozilik kerak.</p>
+<div class="consent-links"><a class="consent-link" href="/privacy" target="_blank" rel="noopener">Maxfiylik siyosati ↗</a><a class="consent-link" href="/terms" target="_blank" rel="noopener">Foydalanish shartlari ↗</a></div>
+<label class="consent-check"><input id="privacyConsent" type="checkbox"><span>Maxfiylik siyosatini o‘qidim va roziman.</span></label>
+<label class="consent-check"><input id="termsConsent" type="checkbox"><span>Foydalanish shartlarini o‘qidim va roziman.</span></label>
+<button id="acceptConsent" class="btn" type="button" disabled>Roziman va davom etish</button>
+<p style="font-size:12px;margin-bottom:0">Rozilik ushbu brauzerda saqlanadi. Rozilik bermasangiz, saytdan foydalana olmaysiz.</p></section></div>
+<header><div class="wrap nav"><a class="brand" href="/">ORIF <span>STORE</span></a><nav class="links"><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a><a href="/support">Support</a></nav></div></header>
 <main>
   <section class="hero"><div class="wrap"><div class="eyebrow">ORIF STORE · ONLAYN SAVDO</div><h1>Kerakli mahsulotlar — bir joyda.</h1><p class="lead">Orif Store rasmiy sahifasi. Mahsulotlar katalogi va buyurtma xizmatlari bosqichma-bosqich ishga tushirilmoqda.</p></div></section>
   <section class="section wrap"><h2>Mahsulotlar katalogi</h2><p class="muted">Ochiq sahifa — katalogni ko‘rish uchun hisobga kirish shart emas.</p><div class="catalog"><strong>Katalog ma’lumotlari hali ko‘chirilmadi</strong><span class="muted">Oldingi do‘konning mahsulotlari va buyurtmalari asl manba kodi bilan birga tiklanishi kerak. Hozircha mahsulot yoki narxlar ko‘rsatilmaydi.</span></div></section>
@@ -49,15 +64,22 @@
       <div id="codeStep" class="hidden"><p class="muted">Emailingizga yuborilgan 6 xonali kodni kiriting.</p><div class="digits" id="digits"><input class="digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="1-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="2-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="3-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="4-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="5-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="6-raqam"></div><button class="btn" id="verify" type="button">Kodni tasdiqlash</button><button class="btn ghost" id="resend" type="button" disabled>Qayta yuborish (60)</button><button class="btn ghost" id="change" type="button">Emailni o‘zgartirish</button></div>
       <p id="message" class="message" role="status" aria-live="polite"></p>
       <div id="profile" class="profile hidden"><strong id="profileName"></strong><div id="profileEmail" class="small"></div><button id="logout" class="btn ghost" type="button">Chiqish</button><button id="delete" class="btn ghost" type="button">Hisobni o‘chirish</button></div>
-      <p class="small">Kirish orqali <a href="/terms">Foydalanish shartlari</a> va <a href="/privacy">Maxfiylik siyosati</a> bilan tanishganingizni bildirasiz.</p>
+      <p class="small">Kirishdan oldin maxfiylik siyosati va foydalanish shartlariga rozilik berishingiz kerak.</p>
     </div>
-    <aside class="panel"><h2>Orif Store haqida</h2><p class="muted">Orif Store — internet orqali mahsulotlarni topish va buyurtma berish uchun ishlab chiqilayotgan onlayn do‘kon. Saytning ochiq ma’lumot sahifalari hisobga kirmasdan ko‘rilishi mumkin.</p><p><a href="/about">Batafsil ma’lumot</a></p><p class="small">Yordam: <a href="mailto:muhammadievorif775@gmail.com">muhammadievorif775@gmail.com</a></p></aside>
+    <aside class="panel"><h2>Orif Store haqida</h2><p class="muted">Orif Store — internet orqali mahsulotlarni topish va buyurtma berish uchun ishlab chiqilayotgan onlayn do‘kon. Saytning ochiq ma’lumot sahifalari hisobga kirmasdan ko‘rilishi mumkin.</p><p><a href="/about">Batafsil ma’lumot</a></p><p class="small">Yordam: <a href="mailto:support@orif.store">support@orif.store</a> · <a href="mailto:muhammadievorif775@gmail.com">muhammadievorif775@gmail.com</a></p></aside>
   </section>
-</main>
+<section class="wrap section"><div class="panel"><h2>Yordam va qo‘llab-quvvatlash</h2><p class="muted">Savol va murojaatlar uchun Support markazi.</p><a class="btn" style="display:block;text-align:center;text-decoration:none" href="/support">Support markazi</a></div></section></main>
 <footer><div class="wrap foot"><span>© <span id="year"></span> Orif Store</span><div><a href="/about">Biz haqimizda</a><a href="/privacy">Maxfiylik</a><a href="/terms">Shartlar</a></div></div></footer>
 <script>
 (() => {
   const $ = id => document.getElementById(id);
+  const CONSENT_VERSION="2026-12-29-v1", consentKey="orif_store_consent";
+  const overlay=$("consentOverlay"), privacyBox=$("privacyConsent"), termsBox=$("termsConsent"), accept=$("acceptConsent");
+  function updateConsent(){accept.disabled=!(privacyBox.checked&&termsBox.checked);}
+  let accepted="";try{accepted=localStorage.getItem(consentKey)||"";}catch{}
+  if(accepted!==CONSENT_VERSION){overlay.hidden=false;document.body.classList.add("consent-open");}
+  privacyBox.addEventListener("change",updateConsent);termsBox.addEventListener("change",updateConsent);
+  accept.addEventListener("click",()=>{if(!(privacyBox.checked&&termsBox.checked))return;try{localStorage.setItem(consentKey,CONSENT_VERSION);}catch{}overlay.hidden=true;document.body.classList.remove("consent-open");});
   const digits = [...document.querySelectorAll(".digit")];
   let email = "", timer = null, seconds = 60;
   $("year").textContent = new Date().getFullYear();
