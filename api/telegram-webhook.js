@@ -112,14 +112,14 @@ async function begin(chatId, token) {
       };
       await putState(chatId, state);
       await updateOnboarding(token, { status: "collecting", telegramId, purpose: "quick_login" });
-      await send(chatId, "Hisobingiz topildi, lekin profil ma’lumotlari to‘liq emas. Kirishni davom ettirish uchun ularni to‘ldiring.\\n\\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
+      await send(chatId, "Hisobingiz topildi, lekin profil ma’lumotlari to‘liq emas. Kirishni davom ettirish uchun ularni to‘ldiring.\n\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
       return;
     }
     const code = String(randomInt(0, 1000000)).padStart(6, "0");
     const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
     await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
     await updateOnboarding(token, { status: "otp_sent", telegramId });
-    await send(chatId, "Orif Store’ga tezkor kirish kodingiz:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
+    await send(chatId, "Orif Store’ga tezkor kirish kodingiz:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
       reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] }
     });
   }
