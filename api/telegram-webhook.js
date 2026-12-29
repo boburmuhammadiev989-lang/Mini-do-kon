@@ -3,6 +3,7 @@ import { createHash, randomInt } from "node:crypto";
 const env = (key) => process.env[key] || "";
 const site = () => (env("SITE_URL") || "https://www.orif.store").replace(/\/$/, "");
 const otpKey = (identifier) => "orif:otp:" + Buffer.from(String(identifier).toLowerCase()).toString("base64url");
+const userKey = (telegramId) => "orif:user:telegram:" + String(telegramId);
 const onboardKey = (token) => "orif:tg:onboard:" + token;
 const chatKey = (chatId) => "orif:tg:chat:" + chatId;
 const sha = (value) => createHash("sha256").update(value).digest("hex");
@@ -83,6 +84,28 @@ async function begin(chatId, token) {
     return;
   }
   const onboard = JSON.parse(raw);
+  if (onboard.purpose === "quick_login") {
+    if (onboard.status !== "waiting") {
+      await send(chatId, "Bu tezkor kirish havolasi allaqachon ishlatilgan. Saytda yangi kod so‘rang.");
+      return;
+    }
+    const telegramId = String(chatId);
+    const existingUser = await redis("GET", userKey(telegramId));
+    if (!existingUser) {
+      await updateOnboarding(token, { status: "no_account", telegramId });
+      await send(chatId, "Bu Telegram hisobida Orif Store profili topilmadi. Avval saytda «Yangi profil yaratish» usulini tanlang.");
+      return;
+    }
+    const user = JSON.parse(existingUser);
+    const code = String(randomInt(0, 1000000)).padStart(6, "0");
+    const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
+    await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
+    await updateOnboarding(token, { status: "otp_sent", telegramId });
+    await send(chatId, "Orif Store’ga tezkor kirish kodingiz:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
+      reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] }
+    });
+    return;
+  }
   if (onboard.status !== "waiting") {
     await send(chatId, "Bu ro‘yxatdan o‘tish sessiyasi allaqachon ishlatilmoqda. Saytga qayting.");
     return;
