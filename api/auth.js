@@ -83,8 +83,12 @@ async function saveUser(user) {
   await redis("SET", userKey(user.email), JSON.stringify(user));
 }
 function requireConfig() {
-  const missing = ["SITE_URL", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "SESSION_SECRET"];
-  return missing.filter(k => !env(k));
+  const missing = [];
+  if (!env("SITE_URL")) missing.push("SITE_URL");
+  if (!(env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL"))) missing.push("KV_REST_API_URL");
+  if (!(env("UPSTASH_REDIS_REST_TOKEN") || env("KV_REST_API_TOKEN"))) missing.push("KV_REST_API_TOKEN");
+  if (!env("SESSION_SECRET")) missing.push("SESSION_SECRET");
+  return missing;
 }
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -167,7 +171,7 @@ async function verifyOtp(res, body) {
   return json(res, 200, { ok: true, user: { email: user.email, name: user.name } });
 }
 async function googleStart(res) {
-  if (!env("GOOGLE_CLIENT_ID") || !site()) return json(res, 503, { error: "Google orqali kirish sozlanmagan." });
+  if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !site()) return json(res, 503, { error: "Google OAuth kalitlari sozlanmagan." });
   const state = randomBytes(24).toString("hex");
   setCookie(res, "orif_oauth_state", state, 600, "/api/auth");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
