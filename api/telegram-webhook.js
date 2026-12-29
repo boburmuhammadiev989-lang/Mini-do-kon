@@ -175,6 +175,7 @@ async function handleMessage(message) {
   if (!chatId || message.chat?.type !== "private") return;
   const text = String(message.text || "").trim();
   if (text === "🌐 Til / Language" || text === "/lang" || text === "/language") return languageMenu(chatId);
+  if (text === "/id") return send(chatId, "Sizning Telegram chat ID: " + chatId + "\nBu raqamni Orif Store admin paneli → Sozlamalar bo‘limiga kiriting.");
   if (text.startsWith("/start")) {
     const token = text.split(/\s+/)[1] || "";
     return begin(chatId, token);
