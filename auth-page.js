@@ -1,7 +1,7 @@
 (()=> {
 const $=id=>document.getElementById(id);
 const endpoint="/api/auth?action=";
-let identifier="", telegramToken="", pollTimer=null, pollCount=0;
+let identifier="", telegramToken="", pollTimer=null, pollCount=0, waitTimer=null;
 const mode=location.pathname.includes("register")?"register":"login";
 const setMessage=(s,bad=false)=>{const el=$("message");el.textContent=s;el.style.color=bad?"#b42318":"#256b3d"};
 async function request(action,method="GET",body){
@@ -10,7 +10,7 @@ async function request(action,method="GET",body){
  if(!r.ok)throw new Error(d.error||"So‘rov bajarilmadi.");
  return d;
 }
-function showCode(who){identifier=who;$("codePanel").hidden=false;$("code1").focus();}
+function showCode(who){identifier=who;$("telegramPanel").hidden=true;$("codePanel").hidden=false;$("code1").focus();if(waitTimer){clearInterval(waitTimer);waitTimer=null;}}
 let resendInterval=null;
 function cooldown(seconds=60){
  if(resendInterval)clearInterval(resendInterval);
@@ -25,7 +25,7 @@ codeInputs.forEach((el,i)=>{
  el.addEventListener("keydown",e=>{if(e.key==="Backspace"&&!el.value&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowLeft"&&i>0)codeInputs[i-1].focus();if(e.key==="ArrowRight"&&i<5)codeInputs[i+1].focus();});
  el.addEventListener("paste",e=>{const digits=(e.clipboardData?.getData("text")||"").replace(/\D/g,"").slice(0,6);if(!digits)return;e.preventDefault();digits.split("").forEach((d,j)=>codeInputs[j].value=d);codeInputs[Math.min(digits.length,5)].focus();});
 });
-function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}}
+function stopPolling(){if(pollTimer){clearInterval(pollTimer);pollTimer=null;}if(waitTimer){clearInterval(waitTimer);waitTimer=null;}}\nfunction startWaitCountdown(){let left=60;const el=$("waitTimer");if(!el)return;el.textContent="Kodni kutish: 60 soniya";if(waitTimer)clearInterval(waitTimer);waitTimer=setInterval(()=>{left--;if(left>0){el.textContent="Kodni kutish: "+left+" soniya";}else{clearInterval(waitTimer);waitTimer=null;el.textContent="60 soniya o‘tdi. Botdagi barcha savollarni yakunlang — kutish davom etadi."; }},1000);}
 async function pollTelegram(){
  try{
   const d=await request("telegram-status&token="+encodeURIComponent(telegramToken));
@@ -43,7 +43,7 @@ $("telegram").addEventListener("click",async()=>{
  try{
   const d=await request("telegram-start","POST",{});
   telegramToken=d.token;pollCount=0;
-  $("botLink").href=d.botUrl;$("telegramPanel").hidden=false;
+  $("botLink").href=d.botUrl;$("telegramPanel").hidden=false;startWaitCountdown();
   setMessage("1. Pastdagi tugma orqali botni oching. 2. Botda ism, familiya, telefon va manzilni kiriting. 3. Maxfiylik va shartlarga alohida rozilik bering. Sahifa kodni kutmoqda.");
   stopPolling();pollTimer=setInterval(async()=>{
    pollCount++;await pollTelegram();
@@ -66,7 +66,7 @@ $("verify").addEventListener("click",async()=>{
  catch(e){setMessage(e.message,true);}
  finally{$("verify").disabled=false;}
 });
-$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=true;$("codePanel").hidden=true;codeInputs.forEach(el=>el.value="");setMessage("Qayta boshlash uchun Telegram tugmasini bosing.");});
+$("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=true;$("codePanel").hidden=true;if(waitTimer){clearInterval(waitTimer);waitTimer=null;}codeInputs.forEach(el=>el.value="");setMessage("Qayta boshlash uchun Telegram tugmasini bosing.");});
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
