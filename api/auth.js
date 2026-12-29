@@ -24,13 +24,13 @@ function cookies(req) {
     return [v.slice(0, i), decodeURIComponent(v.slice(i + 1))];
   }));
 }
-function setCookie(res, name, value, maxAge, path = "/") {
-  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, "HttpOnly", "Secure", "SameSite=Lax", `Max-Age=${maxAge}`];
+function setCookie(res, name, value, maxAge, path = "/", domain = null) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${path}`, ...(domain ? [`Domain=${domain}`] : []), "HttpOnly", "Secure", "SameSite=Lax", `Max-Age=${maxAge}`];
   const prior = res.getHeader("Set-Cookie");
   res.setHeader("Set-Cookie", [...(Array.isArray(prior) ? prior : prior ? [prior] : []), parts.join("; ")]);
 }
-function clearCookie(res, name, path = "/") {
-  setCookie(res, name, "", 0, path);
+function clearCookie(res, name, path = "/", domain = null) {
+  setCookie(res, name, "", 0, path, domain);
 }
 function sign(value) {
   return createHmac("sha256", env("SESSION_SECRET")).update(value).digest("base64url");
@@ -93,10 +93,13 @@ function requireConfig() {
 }
 function sameOrigin(req) {
   const origin = req.headers.origin;
-  if (origin && site() && origin !== site()) return false;
-  return true;
+  if (!origin) return true;
+  const allowed = new Set([site(), "https://orif.store", "https://www.orif.store"].filter(Boolean));
+  return allowed.has(origin);
 }
 async function readBody(req) {
+  if (req.body && typeof req.body === "object" && !Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === "string" && req.body) return JSON.parse(req.body);
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -176,7 +179,7 @@ async function verifyOtp(res, body) {
 async function googleStart(res) {
   if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !site()) return json(res, 503, { error: "Google OAuth kalitlari sozlanmagan." });
   const state = randomBytes(24).toString("hex");
-  setCookie(res, "orif_oauth_state", state, 600, "/api/auth");
+  setCookie(res, "orif_oauth_state", state, 600, "/api/auth", "orif.store");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: env("GOOGLE_CLIENT_ID"),
@@ -193,7 +196,7 @@ async function googleStart(res) {
 async function googleCallback(req, res) {
   const query = new URL(req.url, site()).searchParams;
   const stateCookie = cookies(req).orif_oauth_state;
-  clearCookie(res, "orif_oauth_state", "/api/auth");
+  clearCookie(res, "orif_oauth_state", "/api/auth", "orif.store");
   if (!stateCookie || query.get("state") !== stateCookie || !query.get("code")) {
     res.statusCode = 302; res.setHeader("Location", "/?auth_error=google"); return res.end();
   }
@@ -221,13 +224,12 @@ async function googleCallback(req, res) {
   user.name = info.name || user.name || email.split("@")[0];
   user.authProvider = "google";
   user.googleSub = info.sub;
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "google" };
-  await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
-  try { await sendEmail(email, code); }
-  catch (error) { await redis("DEL", otpKey(email)); throw error; }
+  user.lastLoginAt = new Date().toISOString();
+  await saveUser(user);
+  setCookie(res, "orif_session", createSession(email), SESSION_TTL);
   res.statusCode = 302;
-  res.setHeader("Location", "/?auth=verify-email&email=" + encodeURIComponent(email));
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Location", "/?auth=success#catalog");
   res.end();
 }
 async function telegramLogin(res, body) {
