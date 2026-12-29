@@ -2,6 +2,7 @@
   "name": "Orif Store",
   "short_name": "Orif Store",
   "description": "Orif Store — multilingual online shopping",
+  "lang": "uz",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -9,13 +10,13 @@
   "theme_color": "#172b83",
   "icons": [
     {
-      "src": "/favicon-96.png",
+      "src": "/favicon-96.png?v=20261230",
       "sizes": "96x96",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/logo.svg",
+      "src": "/logo.svg?v=20261230",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
