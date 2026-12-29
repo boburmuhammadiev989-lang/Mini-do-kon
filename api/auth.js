@@ -270,6 +270,19 @@ async function telegramLogin(res, body) {
 
 async function startTelegramOnboarding(res) {
   if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot sozlanmagan." });
+  const webhookSecret = sha(env("BOT_TOKEN"));
+  const webhookResponse = await fetch("https://api.telegram.org/bot" + env("BOT_TOKEN") + "/setWebhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: site() + "/api/telegram-webhook",
+      secret_token: webhookSecret,
+      allowed_updates: ["message", "callback_query"],
+      drop_pending_updates: false
+    })
+  });
+  const webhookData = await webhookResponse.json().catch(() => ({}));
+  if (!webhookResponse.ok || !webhookData.ok) return json(res, 503, { error: "Telegram bot webhook sozlanmadi. Bot tokeni va serverni tekshiring." });
   const token = randomBytes(24).toString("hex");
   await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", createdAt: Date.now() }), "EX", 1800);
   return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
