@@ -64,9 +64,7 @@ async function begin(chatId, token) {
   const state = { token, step: "firstName", profile: {}, consent: { privacy: false, terms: false }, chatId: String(chatId) };
   await putState(chatId, state);
   await updateOnboarding(token, { status: "collecting", chatId: String(chatId) });
-  await send(chatId, "Orif Store ro‘yxatdan o‘tish.
-
-1/7. Ismingizni kiriting:", { reply_markup: { remove_keyboard: true } });
+  await send(chatId, "Orif Store ro‘yxatdan o‘tish.\\n\\n1/7. Ismingizni kiriting:", { reply_markup: { remove_keyboard: true } });
 }
 async function finishProfile(chatId, state) {
   const telegramId = String(chatId);
@@ -99,13 +97,7 @@ async function finishProfile(chatId, state) {
   await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
   await updateOnboarding(state.token, { status: "otp_sent", telegramId });
   await putState(chatId, { ...state, step: "complete" });
-  await send(chatId, "Profilingiz saqlandi.
-
-Orif Store saytiga kiriting:
-
-" + code + "
-
-Kod 10 daqiqa amal qiladi. Uni hech kimga bermang.");
+  await send(chatId, "Profilingiz saqlandi.\\n\\nOrif Store saytiga kiriting:\\n\\n" + code + "\\n\\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.");
 }
 async function handleMessage(message) {
   const chatId = message.chat?.id;
@@ -160,10 +152,7 @@ async function handleMessage(message) {
       return send(chatId, "GPS ixtiyoriy. Joylashuv tugmasini bosing yoki «O‘tkazib yuborish» deb yozing.");
     }
     state.profile = profile; state.step = "consent"; await putState(chatId, state);
-    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:
-
-Maxfiylik: " + site() + "/privacy
-Foydalanish shartlari: " + site() + "/terms", {
+    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\\n\\nMaxfiylik: " + site() + "/privacy\\nFoydalanish shartlari: " + site() + "/terms", {
       reply_markup: { inline_keyboard: [
         [{ text: "Maxfiylik siyosatiga roziman", callback_data: "consent:privacy" }],
         [{ text: "Foydalanish shartlariga roziman", callback_data: "consent:terms" }]
@@ -206,8 +195,8 @@ export default async function handler(req, res) {
     const expected = sha(env("BOT_TOKEN"));
     const supplied = String(req.headers["x-telegram-bot-api-secret-token"] || "");
     if (!env("BOT_TOKEN") || supplied !== expected) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false })); }
-    let raw = "";
-    for await (const chunk of req) raw += chunk.toString("utf8");
+    let raw = typeof req.body === "object" && req.body !== null ? JSON.stringify(req.body) : "";
+    if (!raw) { for await (const chunk of req) raw += chunk.toString("utf8"); }
     if (raw.length > 100000) { res.statusCode = 413; return res.end(JSON.stringify({ ok: false })); }
     const update = JSON.parse(raw || "{}");
     if (update.message) await handleMessage(update.message);
