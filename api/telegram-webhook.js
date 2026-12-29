@@ -1,0 +1,220 @@
+import { createHash, randomInt } from "node:crypto";
+
+const env = (key) => process.env[key] || "";
+const site = () => (env("SITE_URL") || "https://www.orif.store").replace(/\/$/, "");
+const otpKey = (identifier) => "orif:otp:" + Buffer.from(String(identifier).toLowerCase()).toString("base64url");
+const onboardKey = (token) => "orif:tg:onboard:" + token;
+const chatKey = (chatId) => "orif:tg:chat:" + chatId;
+const sha = (value) => createHash("sha256").update(value).digest("hex");
+
+async function redis(...command) {
+  const url = env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
+  const token = env("UPSTASH_REDIS_REST_TOKEN") || env("KV_REST_API_TOKEN");
+  if (!url || !token) throw new Error("Redis is not configured");
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(command)
+  });
+  if (!response.ok) throw new Error("Redis request failed");
+  const data = await response.json();
+  if (data.error) throw new Error("Redis operation failed");
+  return data.result;
+}
+async function telegram(method, body) {
+  const response = await fetch("https://api.telegram.org/bot" + env("BOT_TOKEN") + "/" + method, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.ok) throw new Error(data.description || "Telegram API error");
+  return data.result;
+}
+async function send(chatId, text, extra = {}) {
+  return telegram("sendMessage", { chat_id: chatId, text, ...extra });
+}
+const keyboard = (rows, resize = true) => ({ keyboard: rows, resize_keyboard: resize, one_time_keyboard: true });
+async function getState(chatId) {
+  const raw = await redis("GET", chatKey(chatId));
+  return raw ? JSON.parse(raw) : null;
+}
+async function putState(chatId, state) {
+  await redis("SET", chatKey(chatId), JSON.stringify(state), "EX", 3600);
+}
+async function updateOnboarding(token, patch) {
+  const raw = await redis("GET", onboardKey(token));
+  if (!raw) return;
+  const current = JSON.parse(raw);
+  await redis("SET", onboardKey(token), JSON.stringify({ ...current, ...patch }), "EX", 1800);
+}
+async function begin(chatId, token) {
+  if (!/^[a-f0-9]{48}$/.test(token)) {
+    await send(chatId, "Orif Store ro‘yxatdan o‘tishni saytdan boshlang: " + site());
+    return;
+  }
+  const raw = await redis("GET", onboardKey(token));
+  if (!raw) {
+    await send(chatId, "Bu ro‘yxatdan o‘tish havolasi eskirgan. Saytga qaytib, Telegram orqali kirishni qayta bosing.");
+    return;
+  }
+  const onboard = JSON.parse(raw);
+  if (onboard.status !== "waiting") {
+    await send(chatId, "Bu ro‘yxatdan o‘tish sessiyasi allaqachon ishlatilmoqda. Saytga qayting.");
+    return;
+  }
+  const state = { token, step: "firstName", profile: {}, consent: { privacy: false, terms: false }, chatId: String(chatId) };
+  await putState(chatId, state);
+  await updateOnboarding(token, { status: "collecting", chatId: String(chatId) });
+  await send(chatId, "Orif Store ro‘yxatdan o‘tish.
+
+1/7. Ismingizni kiriting:", { reply_markup: { remove_keyboard: true } });
+}
+async function finishProfile(chatId, state) {
+  const telegramId = String(chatId);
+  const profile = state.profile;
+  const user = {
+    authProvider: "telegram",
+    telegramId,
+    name: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
+    username: state.username || "",
+    profile: {
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      phone: profile.phone,
+      country: profile.country,
+      city: profile.city,
+      address: profile.address,
+      location: profile.location || null,
+      consent: {
+        privacy: true,
+        terms: true,
+        version: "2026-12-29-telegram-v1",
+        acceptedAt: new Date().toISOString()
+      },
+      updatedAt: new Date().toISOString()
+    },
+    createdAt: new Date().toISOString()
+  };
+  const code = String(randomInt(0, 1000000)).padStart(6, "0");
+  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "telegram" };
+  await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
+  await updateOnboarding(state.token, { status: "otp_sent", telegramId });
+  await putState(chatId, { ...state, step: "complete" });
+  await send(chatId, "Profilingiz saqlandi.
+
+Orif Store saytiga kiriting:
+
+" + code + "
+
+Kod 10 daqiqa amal qiladi. Uni hech kimga bermang.");
+}
+async function handleMessage(message) {
+  const chatId = message.chat?.id;
+  if (!chatId || message.chat?.type !== "private") return;
+  const text = String(message.text || "").trim();
+  if (text.startsWith("/start")) {
+    const token = text.split(/\s+/)[1] || "";
+    return begin(chatId, token);
+  }
+  const state = await getState(chatId);
+  if (!state) {
+    return send(chatId, "Ro‘yxatdan o‘tishni boshlash uchun Orif Store saytiga kiring: " + site());
+  }
+  if (state.step === "complete") return send(chatId, "Tasdiqlash kodi yuborilgan. Kodni Orif Store saytiga kiriting.");
+  const profile = state.profile || {};
+  if (state.step === "firstName") {
+    if (text.length < 2 || text.length > 80) return send(chatId, "Ism kamida 2 ta, ko‘pi bilan 80 ta belgidan iborat bo‘lsin. Qayta kiriting:");
+    profile.firstName = text; state.profile = profile; state.step = "lastName"; await putState(chatId, state);
+    return send(chatId, "2/7. Familiyangizni kiriting:");
+  }
+  if (state.step === "lastName") {
+    if (text.length < 2 || text.length > 80) return send(chatId, "Familiya kamida 2 ta, ko‘pi bilan 80 ta belgidan iborat bo‘lsin. Qayta kiriting:");
+    profile.lastName = text; state.profile = profile; state.step = "phone"; await putState(chatId, state);
+    return send(chatId, "3/7. Telefon raqamingizni pastdagi tugma orqali yuboring. Bu raqam Telegram hisobingizga tegishli bo‘lishi kerak.", { reply_markup: keyboard([[{ text: "Telefon raqamimni yuborish", request_contact: true }]]) });
+  }
+  if (state.step === "phone") {
+    const contact = message.contact;
+    if (!contact || String(contact.user_id) !== String(chatId)) return send(chatId, "Iltimos, faqat o‘zingizning telefon raqamingizni Telegram tugmasi orqali yuboring.", { reply_markup: keyboard([[{ text: "Telefon raqamimni yuborish", request_contact: true }]]) });
+    profile.phone = String(contact.phone_number || "").slice(0, 30);
+    state.profile = profile; state.step = "country"; await putState(chatId, state);
+    return send(chatId, "4/7. Mamlakatingizni kiriting (masalan, Türkiye):", { reply_markup: { remove_keyboard: true } });
+  }
+  if (state.step === "country") {
+    if (text.length < 2 || text.length > 80) return send(chatId, "Mamlakat nomini to‘g‘ri kiriting:");
+    profile.country = text; state.profile = profile; state.step = "city"; await putState(chatId, state);
+    return send(chatId, "5/7. Shahar yoki tumanni kiriting:");
+  }
+  if (state.step === "city") {
+    if (text.length < 2 || text.length > 100) return send(chatId, "Shahar yoki tuman nomini to‘g‘ri kiriting:");
+    profile.city = text; state.profile = profile; state.step = "address"; await putState(chatId, state);
+    return send(chatId, "6/7. To‘liq yetkazib berish manzilingizni kiriting (ko‘cha, uy, xonadon va mo‘ljal):");
+  }
+  if (state.step === "address") {
+    if (text.length < 5 || text.length > 500) return send(chatId, "Manzil kamida 5 ta belgidan iborat bo‘lsin. Qayta kiriting:");
+    profile.address = text; state.profile = profile; state.step = "location"; await putState(chatId, state);
+    return send(chatId, "GPS joylashuvini ham yuborishingiz mumkin (ixtiyoriy). Yoki «O‘tkazib yuborish» deb yozing.", { reply_markup: keyboard([[{ text: "Joylashuvni yuborish", request_location: true }], [{ text: "O‘tkazib yuborish" }]]) });
+  }
+  if (state.step === "location") {
+    if (message.location) {
+      profile.location = { latitude: message.location.latitude, longitude: message.location.longitude };
+    } else if (text.toLowerCase() !== "o‘tkazib yuborish" && text.toLowerCase() !== "o'tkazib yuborish") {
+      return send(chatId, "GPS ixtiyoriy. Joylashuv tugmasini bosing yoki «O‘tkazib yuborish» deb yozing.");
+    }
+    state.profile = profile; state.step = "consent"; await putState(chatId, state);
+    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:
+
+Maxfiylik: " + site() + "/privacy
+Foydalanish shartlari: " + site() + "/terms", {
+      reply_markup: { inline_keyboard: [
+        [{ text: "Maxfiylik siyosatiga roziman", callback_data: "consent:privacy" }],
+        [{ text: "Foydalanish shartlariga roziman", callback_data: "consent:terms" }]
+      ] }
+    });
+  }
+  if (state.step === "consent") return send(chatId, "Ikkala hujjatga ham alohida tugmalar orqali rozilik bering.");
+}
+async function handleCallback(query) {
+  const chatId = query.message?.chat?.id;
+  const data = String(query.data || "");
+  await telegram("answerCallbackQuery", { callback_query_id: query.id });
+  if (!chatId || !data.startsWith("consent:")) return;
+  const state = await getState(chatId);
+  if (!state || state.step !== "consent") return send(chatId, "Ro‘yxatdan o‘tish sessiyasi topilmadi. Saytdan qayta boshlang.");
+  const which = data.split(":")[1];
+  if (which !== "privacy" && which !== "terms") return;
+  state.consent[which] = true;
+  await putState(chatId, state);
+  if (state.consent.privacy && state.consent.terms) {
+    await send(chatId, "Ikkala rozilik ham qayd etildi. Tasdiqlash kodi tayyorlanmoqda…", { reply_markup: { remove_keyboard: true } });
+    return finishProfile(chatId, state);
+  }
+  return send(chatId, which === "privacy" ? "Maxfiylik siyosatiga rozilik qayd etildi. Endi foydalanish shartlariga ham rozilik bering." : "Foydalanish shartlariga rozilik qayd etildi. Endi maxfiylik siyosatiga ham rozilik bering.");
+}
+export default async function handler(req, res) {
+  try {
+    if (req.method === "GET" && new URL(req.url, site()).searchParams.get("setup") === "1") {
+      if (!env("BOT_TOKEN")) return res.status(503).json({ ok: false, error: "BOT_TOKEN missing" });
+      const secret = sha(env("BOT_TOKEN"));
+      const result = await telegram("setWebhook", {
+        url: site() + "/api/telegram-webhook",
+        secret_token: secret,
+        allowed_updates: ["message", "callback_query"],
+        drop_pending_updates: false
+      });
+      return res.status(200).json({ ok: true, webhook: result });
+    }
+    if (req.method !== "POST") return res.status(405).json({ ok: false });
+    const expected = sha(env("BOT_TOKEN"));
+    const supplied = String(req.headers["x-telegram-bot-api-secret-token"] || "");
+    if (!env("BOT_TOKEN") || supplied !== expected) return res.status(401).json({ ok: false });
+    let raw = "";
+    for await (const chunk of req) raw += chunk.toString("utf8");
+    if (raw.length > 100000) return res.status(413).json({ ok: false });
+    const update = JSON.parse(raw || "{}");
+    if (update.message) await handleMessage(update.message);
+    if (update.callback_query) await handleCallback(update.callback_query);
+    return res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error("Telegram webhook error:", error.message);
+    return res.status(500).json({ ok: false });
+  }
+}
