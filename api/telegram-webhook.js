@@ -32,7 +32,11 @@ async function telegram(method, body) {
 async function send(chatId, text, extra = {}) {
   return telegram("sendMessage", { chat_id: chatId, text, ...extra });
 }
-const keyboard = (rows, resize = true) => ({ keyboard: rows, resize_keyboard: resize, one_time_keyboard: true });
+const keyboard = (rows, resize = true) => ({ keyboard: [...rows, [{ text: "🌐 Til / Language" }]], resize_keyboard: resize, one_time_keyboard: false });
+const languageNames = { uz: "O‘zbekcha", tg: "Тоҷикӣ", ru: "Русский", tr: "Türkçe", en: "English" };
+async function languageMenu(chatId) {
+  return send(chatId, "🌐 Orif Store bot tilini tanlang / Забонро интихоб кунед / Choose language:", { reply_markup: { inline_keyboard: [[{text:"🇺🇿 O‘zbekcha",callback_data:"lang:uz"},{text:"🇹🇯 Тоҷикӣ",callback_data:"lang:tg"}],[{text:"🇷🇺 Русский",callback_data:"lang:ru"},{text:"🇹🇷 Türkçe",callback_data:"lang:tr"}],[{text:"🇬🇧 English",callback_data:"lang:en"}]] } });
+}
 async function getState(chatId) {
   const raw = await redis("GET", chatKey(chatId));
   return raw ? JSON.parse(raw) : null;
@@ -103,13 +107,14 @@ async function handleMessage(message) {
   const chatId = message.chat?.id;
   if (!chatId || message.chat?.type !== "private") return;
   const text = String(message.text || "").trim();
+  if (text === "🌐 Til / Language" || text === "/lang" || text === "/language") return languageMenu(chatId);
   if (text.startsWith("/start")) {
     const token = text.split(/\s+/)[1] || "";
     return begin(chatId, token);
   }
   const state = await getState(chatId);
   if (!state) {
-    return send(chatId, "Ro‘yxatdan o‘tishni boshlash uchun Orif Store saytiga kiring: " + site());
+    return send(chatId, "Orif Store botiga xush kelibsiz! Tilni o‘zgartirish uchun 🌐 Til / Language tugmasini bosing. Do‘konga kirish: " + site(), { reply_markup: keyboard([[{text:"🛍 Do‘konni ochish",web_app:{url:site()}}]]) });
   }
   if (state.step === "complete") return send(chatId, "Tasdiqlash kodi yuborilgan. Kodni Orif Store saytiga kiriting.");
   const profile = state.profile || {};
@@ -165,7 +170,14 @@ async function handleCallback(query) {
   const chatId = query.message?.chat?.id;
   const data = String(query.data || "");
   await telegram("answerCallbackQuery", { callback_query_id: query.id });
-  if (!chatId || !data.startsWith("consent:")) return;
+  if (!chatId) return;
+  if (data.startsWith("lang:")) {
+    const selected = data.slice(5);
+    if (!Object.prototype.hasOwnProperty.call(languageNames, selected)) return;
+    await redis("SET", "orif:tg:lang:" + chatId, selected, "EX", 31536000);
+    return send(chatId, "Til tanlandi: " + languageNames[selected] + ". O‘zgartirish uchun 🌐 Til / Language tugmasini bosing.");
+  }
+  if (!data.startsWith("consent:")) return;
   const state = await getState(chatId);
   if (!state || state.step !== "consent") return send(chatId, "Ro‘yxatdan o‘tish sessiyasi topilmadi. Saytdan qayta boshlang.");
   const which = data.split(":")[1];
