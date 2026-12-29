@@ -99,7 +99,7 @@ async function loadProfileOrders(){try{const d=await api("orders");$("profileOrd
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{if(b.dataset.page==="cart"){showCart();return}showPage(b.dataset.page)});$("profileAction").onclick=()=>user?openUser():modal("authModal");
 document.querySelectorAll("[data-scroll-about]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();showPage("home");setTimeout(()=>$("about").scrollIntoView({behavior:"smooth",block:"start"}),40)}));
 async function boot(){applyLang();await loadProducts();await loadUser().catch(()=>{});const params=new URLSearchParams(location.search);if(params.get("auth")==="success"){history.replaceState({},"","/");toast("Google orqali kirish muvaffaqiyatli");}if(params.has("auth_error"))toast("Google orqali kirish amalga oshmadi");if(enforceAccess())showFollowOnce();}
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js?v=registration-gate-3").catch(()=>{}));}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js?v=registration-gate-4").catch(()=>{}));}
 setTimeout(()=>$("splash").classList.add("done"),6000);boot();document.querySelectorAll("[data-close=followModal]").forEach(b=>b.addEventListener("click",()=>localStorage.setItem("orif_follow_seen","1")));document.querySelectorAll("#followModal a").forEach(a=>a.addEventListener("click",()=>localStorage.setItem("orif_follow_seen","1")));
 })();
 </script></body></html>
