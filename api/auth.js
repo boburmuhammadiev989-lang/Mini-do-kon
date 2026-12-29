@@ -139,8 +139,8 @@ async function sendOtp(req, res, body) {
   const email = String(body.email || "").trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(res, 400, { error: "Email manzilini to‘g‘ri kiriting." });
   const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
-  if (!(await limit("orif:rate:ip:" + sha(ip), 10, 3600))) return json(res, 429, { error: "Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring." });
-  if (!(await limit("orif:rate:email:" + sha(email), 5, 3600))) return json(res, 429, { error: "Bu email uchun limit tugadi. Bir soatdan keyin urinib ko‘ring." });
+  if (!(await limit("orif:rate:v2:ip:" + sha(ip), 10, 3600))) return json(res, 429, { error: "Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring." });
+  if (!(await limit("orif:rate:v2:email:" + sha(email), 5, 3600))) return json(res, 429, { error: "Bu email uchun limit tugadi. Bir soatdan keyin urinib ko‘ring." });
   const existing = await redis("GET", otpKey(email));
   if (existing) {
     const record = JSON.parse(existing);
@@ -156,8 +156,8 @@ async function sendOtp(req, res, body) {
     await redis("DEL", otpKey(email));
     // A failed provider request must not consume the hourly send quota.
     await Promise.all([
-      redis("DECR", "orif:rate:ip:" + sha(ip)).catch(() => null),
-      redis("DECR", "orif:rate:email:" + sha(email)).catch(() => null)
+      redis("DECR", "orif:rate:v2:ip:" + sha(ip)).catch(() => null),
+      redis("DECR", "orif:rate:v2:email:" + sha(email)).catch(() => null)
     ]);
     throw e;
   }
