@@ -24,7 +24,9 @@ async function allProducts(){const raw=await redis("GET","orif:store:products");
 async function saveProducts(a){await redis("SET","orif:store:products",JSON.stringify(a))}
 export default async function handler(req,res){
  try{
-  const u=new URL(req.url,site()), action=u.searchParams.get("action")||"products", s=session(req), body=["POST","PUT","PATCH"].includes(req.method)?await read(req):{};
+  const origin=req.headers.origin;
+  if(origin && ![site(),"https://orif.store","https://www.orif.store"].includes(origin)) return json(res,403,{error:"So‘rov manbasi tasdiqlanmadi."});
+  const u=new URL(req.url,site()), action=u.searchParams.get("action")||"products", s=session(req), body=["POST","PUT","PATCH","DELETE"].includes(req.method)?await read(req):{};
   if(req.method==="GET"&&action==="products"){
    const all=await allProducts();const active=all.filter(p=>p.active!==false);
    return json(res,200,{products:active.sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))});
