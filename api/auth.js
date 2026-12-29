@@ -57,8 +57,8 @@ function userKey(email) { return "orif:user:" + b64(email.toLowerCase()); }
 function otpKey(email) { return "orif:otp:" + b64(email.toLowerCase()); }
 
 async function redis(...command) {
-  const url = env("UPSTASH_REDIS_REST_URL");
-  const token = env("UPSTASH_REDIS_REST_TOKEN");
+  const url = env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
+  const token = env("UPSTASH_REDIS_REST_TOKEN") || env("KV_REST_API_TOKEN");
   if (!url || !token) throw new Error("Redis is not configured");
   const response = await fetch(url, {
     method: "POST",
@@ -103,7 +103,7 @@ async function readBody(req) {
 }
 async function sendEmail(to, code) {
   if (!env("RESEND_API_KEY") || !env("MAIL_FROM")) throw new Error("Email delivery is not configured");
-  const support = env("SUPPORT_EMAIL") || "support@example.com";
+  const support = env("SUPPORT_EMAIL") || "support@orif.store";
   const base = site();
   const codeHtml = code.split("").map(d => `<td style="padding:0 4px"><div style="width:42px;height:50px;line-height:50px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;font-size:26px;font-weight:700;text-align:center">${d}</div></td>`).join("");
   const html = `<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orif Store tasdiqlash kodi</title></head><body style="margin:0;padding:24px 12px;background:#f4f6f5;font-family:Arial,Helvetica,sans-serif;color:#17211b"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fff;border-radius:18px;overflow:hidden"><tr><td style="padding:28px 28px 10px;text-align:center"><div style="font-size:25px;font-weight:800;letter-spacing:-1px;color:#111">ORIF <span style="color:#16a34a">STORE</span></div></td></tr><tr><td style="padding:12px 28px 30px;text-align:center"><h1 style="font-size:22px;margin:10px 0 12px">Email manzilingizni tasdiqlang</h1><p style="font-size:15px;line-height:1.6;color:#536158;margin:0 0 22px">Orif Store hisobingizga kirish uchun quyidagi 6 xonali kodni kiriting.</p><table role="presentation" align="center" cellspacing="0" cellpadding="0"><tr>${codeHtml}</tr></table><p style="font-size:14px;color:#536158;line-height:1.6;margin:22px 0 0">Kod <strong>10 daqiqa</strong> davomida amal qiladi. Uni hech kimga bermang.</p><p style="font-size:12px;color:#7b8780;margin:18px 0 0">Agar bu so‘rovni siz yubormagan bo‘lsangiz, xatni e’tiborsiz qoldiring.</p></td></tr><tr><td style="padding:18px 24px;background:#f8faf9;text-align:center;font-size:12px;line-height:1.8;color:#68746c">Yordam: <a href="mailto:${htmlEscape(support)}" style="color:#15803d">${htmlEscape(support)}</a><br><a href="${base}/privacy" style="color:#15803d">Maxfiylik</a> · <a href="${base}/terms" style="color:#15803d">Foydalanish shartlari</a> · <a href="${base}" style="color:#15803d">Orif Store</a></td></tr></table></td></tr></table></body></html>`;
