@@ -154,6 +154,11 @@ async function sendOtp(req, res, body) {
     await sendEmail(email, code);
   } catch (e) {
     await redis("DEL", otpKey(email));
+    // A failed provider request must not consume the hourly send quota.
+    await Promise.all([
+      redis("DECR", "orif:rate:ip:" + sha(ip)).catch(() => null),
+      redis("DECR", "orif:rate:email:" + sha(email)).catch(() => null)
+    ]);
     throw e;
   }
   return json(res, 200, { ok: true, retryAfter: RESEND_COOLDOWN, expiresIn: OTP_TTL });
@@ -299,6 +304,22 @@ async function startTelegramOnboarding(res) {
 }
 async function startTelegramQuickLogin(res) {
   if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot sozlanmagan." });
+  // Quick login must register the webhook too; otherwise /start updates are never delivered.
+  const webhookResponse = await fetch("https://api.telegram.org/bot" + env("BOT_TOKEN") + "/setWebhook", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: site() + "/api/telegram-webhook",
+      secret_token: sha(env("BOT_TOKEN")),
+      allowed_updates: ["message", "callback_query"],
+      drop_pending_updates: false
+    })
+  });
+  const webhookData = await webhookResponse.json().catch(() => ({}));
+  if (!webhookResponse.ok || !webhookData.ok) {
+    console.error("[Orif Store Telegram] setWebhook failed:", webhookData.description || webhookResponse.status);
+    return json(res, 503, { error: "Telegram bot ulanishi sozlanmadi. Keyinroq qayta urinib ko‘ring." });
+  }
   const token = randomBytes(24).toString("hex");
   await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", purpose: "quick_login", createdAt: Date.now() }), "EX", 1800);
   return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
