@@ -239,12 +239,14 @@ async function googleCallback(req, res) {
   const info = await infoResponse.json();
   if (!info.email || info.email_verified !== true) throw new Error("Google email is not verified");
   const email = String(info.email).toLowerCase();
-  const user = (await getUser(email)) || { email, createdAt: new Date().toISOString() };
+  const existingGoogleUser = await getUser(email);
+  const user = existingGoogleUser || { email, createdAt: new Date().toISOString() };
   user.name = info.name || user.name || email.split("@")[0];
   user.authProvider = "google";
   user.googleSub = info.sub;
   user.lastLoginAt = new Date().toISOString();
   await saveUser(user);
+  if (!existingGoogleUser) await notifyAdmin("YANGI FOYDALANUVCHI\n"+user.name+"\nKirish usuli: Google");
   setCookie(res, "orif_session", createSession(email), SESSION_TTL);
   res.statusCode = 302;
   res.setHeader("Cache-Control", "no-store");
