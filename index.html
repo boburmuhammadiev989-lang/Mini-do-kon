@@ -82,7 +82,7 @@ footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6
   <section class="wrap auth">
     <div class="panel">
       <h2>Hisobga kirish</h2><p class="muted">Google orqali yoki emailingizga yuborilgan 6 xonali kod bilan kiring.</p>
-      <div class="social-login"><button id="google" class="btn provider google-provider" type="button"><span class="google-mark" aria-hidden="true">G</span><span>Google orqali kirish</span></button><div class="telegram-provider"><script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-login="Playingshop_bot" data-size="large" data-radius="12" data-userpic="false" data-onauth="onTelegramAuth(user)"></script></div></div><p class="small provider-note">Google yoki Telegram hisobingiz orqali tez va xavfsiz kiring.</p>
+      <div class="social-login"><button id="google" class="btn provider google-provider" type="button"><span class="google-mark" aria-hidden="true">G</span><span>Google orqali kirish</span></button><button id="telegramStart" class="btn provider" style="background:#229ed9;color:#fff" type="button">Telegram orqali kirish</button></div><p class="small provider-note">Google yoki Telegram hisobingiz orqali tez va xavfsiz kiring.</p>
       <div class="divider">yoki email orqali</div>
       <div id="emailStep"><label for="email">Email manzili</label><input class="field" id="email" type="email" autocomplete="email" placeholder="name@example.com" maxlength="254"><button class="btn" id="send" type="button">Tasdiqlash kodini yuborish</button></div>
       <div id="codeStep" class="hidden"><p class="muted" id="codeHint">Emailingizga yuborilgan 6 xonali kodni kiriting.</p><div class="digits" id="digits"><input class="digit" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="1-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="2-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="3-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="4-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="5-raqam"><input class="digit" inputmode="numeric" maxlength="1" aria-label="6-raqam"></div><button class="btn" id="verify" type="button">Kodni tasdiqlash</button><button class="btn ghost" id="resend" type="button" disabled>Qayta yuborish (60)</button><button class="btn ghost" id="change" type="button">Orqaga</button></div>
@@ -133,7 +133,38 @@ footer{padding:30px 0;background:#0d1711}footer a{display:inline-block;padding:6
   $("verify").onclick=async()=>{const code=digits.map(x=>x.value).join("");busy($("verify"),true,"Tekshirilmoqda…");message("");try{await request("verify-otp",{identifier:otpIdentifier||email,code});await loadProfile();message("Tasdiqlash muvaffaqiyatli. Profilni tekshiring.",true);}catch(e){message(e.message);}finally{busy($("verify"),false);}};
   $("change").onclick=()=>{showEmail();message("");};
   $("google").onclick=()=>{location.href="/api/auth?action=google-start";};
-  window.onTelegramAuth=async user=>{message("");try{const d=await request("telegram-login",user);otpIdentifier="telegram:"+d.telegramId;showCode("telegram");message("Kod Telegram botga yuborildi.",true);}catch(e){message(e.message);}};
+  let telegramPoll=null;
+  $("telegramStart").onclick=async()=>{
+    message("");
+    const popup=window.open("about:blank","orifTelegramAuth");
+    busy($("telegramStart"),true,"Telegram ochilmoqda…");
+    try{
+      const d=await request("telegram-start",{});
+      if(popup) popup.location.href=d.botUrl;
+      else { message("Brauzer yangi oynani blokladi. Telegram havolasini ochish uchun tugmani qayta bosing."); window.open(d.botUrl,"_blank"); }
+      message("Telegram botda savollarga javob bering. Profil va ikkala rozilik to‘ldirilgach, kod shu yerda chiqadi.",true);
+      clearInterval(telegramPoll);
+      let checks=0;
+      telegramPoll=setInterval(async()=>{
+        checks++;
+        try{
+          const response=await fetch("/api/auth?action=telegram-status&token="+encodeURIComponent(d.token),{credentials:"same-origin",cache:"no-store"});
+          const status=await response.json();
+          if(!response.ok) throw new Error(status.error||"Telegram sessiyasi topilmadi.");
+          if(status.status==="otp_sent"){
+            clearInterval(telegramPoll);telegramPoll=null;
+            otpIdentifier="telegram:"+status.telegramId;
+            showCode("telegram");
+            message("Profilingiz qabul qilindi. 6 xonali kod Telegram botga yuborildi.",true);
+          } else if(status.status==="collecting") {
+            message("Bot profil ma’lumotlaringizni yig‘moqda. Telegramdagi savollarni tugating.",true);
+          }
+          if(checks>=450){clearInterval(telegramPoll);telegramPoll=null;message("Sessiya vaqti tugadi. Telegram orqali qayta boshlang.");}
+        }catch(e){clearInterval(telegramPoll);telegramPoll=null;message(e.message);}
+      },2000);
+    }catch(e){if(popup)popup.close();message(e.message);}
+    finally{busy($("telegramStart"),false);}
+  };
 
   $("getLocation").onclick=()=>{if(!navigator.geolocation){$("locationStatus").textContent="Bu qurilmada GPS mavjud emas.";return;} $("locationStatus").textContent="Joylashuv olinmoqda…";navigator.geolocation.getCurrentPosition(p=>{gps={latitude:p.coords.latitude,longitude:p.coords.longitude};$("locationStatus").textContent="Joylashuv olindi. Saqlashda yuboriladi.";},()=>{$("locationStatus").textContent="Joylashuvga ruxsat berilmadi. Manzilni qo‘lda kiriting.";},{enableHighAccuracy:true,timeout:12000,maximumAge:60000});};
   $("saveProfile").onclick=async()=>{const body={firstName:$("firstName").value,lastName:$("lastName").value,phone:$("phone").value,country:$("country").value,city:$("city").value,address:$("address").value,privacyConsent:$("profilePrivacy").checked,termsConsent:$("profileTerms").checked,consentVersion:"2026-12-29-v2",...(gps||{})};busy($("saveProfile"),true,"Saqlanmoqda…");try{await request("save-profile",body);await loadProfile();message("Profil saqlandi.",true);}catch(e){message(e.message);}finally{busy($("saveProfile"),false);}};
