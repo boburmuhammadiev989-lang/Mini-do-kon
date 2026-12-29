@@ -25,6 +25,27 @@ async function saveProducts(a){await redis("SET","orif:store:products",JSON.stri
 async function notifyAdmin(message){
  try{const chat=env('ADMIN_TELEGRAM_CHAT_ID')||await redis('GET','orif:store:admin_chat_id');if(!chat||!env('BOT_TOKEN'))return false;const r=await fetch('https://api.telegram.org/bot'+env('BOT_TOKEN')+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
 }
+async function notifyCustomer(identifier,message){
+ try{
+  const key=String(identifier||"").startsWith("telegram:")?"orif:user:telegram:"+String(identifier).slice(9):"orif:user:"+b64(String(identifier||"").toLowerCase());
+  const raw=await redis("GET",key);if(!raw)return false;const user=JSON.parse(raw);
+  if(key.startsWith("orif:user:telegram:")){
+   const chat=key.slice("orif:user:telegram:".length);const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:message})});return r.ok;
+  }
+  if(user.email&&env("RESEND_API_KEY")&&env("MAIL_FROM")){
+   const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env("RESEND_API_KEY"),"Content-Type":"application/json"},body:JSON.stringify({from:env("MAIL_FROM"),to:[user.email],subject:"Orif Store — buyurtma holati",text:message})});return r.ok;
+  }
+ }catch{}return false;
+}
+async function sendUserMessage(key,target,message){
+ if(key.startsWith("orif:user:telegram:")){
+  const chat=key.slice("orif:user:telegram:".length);const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:message})});return r.ok;
+ }
+ if(target.email&&env("RESEND_API_KEY")&&env("MAIL_FROM")){
+  const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env("RESEND_API_KEY"),"Content-Type":"application/json"},body:JSON.stringify({from:env("MAIL_FROM"),to:[target.email],subject:"Orif Store xabari",text:message})});return r.ok;
+ }
+ return false;
+}
 async function scanUsers(){let cursor='0',keys=[],guard=0;do{const r=await redis('SCAN',cursor,'MATCH','orif:user:*','COUNT','100');cursor=String(r&&r[0]||'0');keys.push(...(r&&r[1]||[]));guard++}while(cursor!=='0'&&guard<20);const out=[];for(const key of [...new Set(keys)].slice(0,500)){const raw=await redis('GET',key);if(!raw)continue;try{const u=JSON.parse(raw);out.push({id:key,email:u.email||'',name:u.name||'',provider:u.authProvider||'email',telegramId:u.telegramId||'',phone:u.profile&&u.profile.phone||'',createdAt:u.createdAt||''})}catch{}}return out}
 export default async function handler(req,res){
  try{
@@ -51,14 +72,14 @@ export default async function handler(req,res){
     const name=clean(body.name,120),price=Number(body.price);
     if(name.length<2||!Number.isFinite(price)||price<0)return json(res,400,{error:"Mahsulot nomi va narxini tekshiring."});
     const p={id:randomUUID(),name,description:clean(body.description,1500),category:clean(body.category,80)||"Boshqa",price,currency:clean(body.currency,5)||"TRY",image:clean(body.image,1000),categoryImage:clean(body.categoryImage,1000),images:Array.isArray(body.images)?body.images.slice(0,8).map(x=>clean(x,1000)):[],sku:clean(body.sku,64),comparePrice:body.comparePrice===undefined||body.comparePrice===""?null:Math.max(0,Number(body.comparePrice)||0),brand:clean(body.brand,100),tags:Array.isArray(body.tags)?body.tags.slice(0,15).map(x=>clean(x,40)):[],featured:body.featured===true,stock:Math.max(0,Math.floor(Number(body.stock)||0)),active:body.active!==false,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-    items.unshift(p);await saveProducts(items);return json(res,201,{product:p});
+    items.unshift(p);await saveProducts(items);await notifyAdmin("YANGI MAHSULOT\n"+p.name+"\nKategoriya: "+p.category+"\nNarx: "+p.price+" "+p.currency);return json(res,201,{product:p});
    }
    const id=clean(body.id||u.searchParams.get("id"),80),i=items.findIndex(p=>p.id===id);if(i<0)return json(res,404,{error:"Mahsulot topilmadi."});
-   if(req.method==="DELETE"){items.splice(i,1);await saveProducts(items);return json(res,200,{ok:true})}
+   if(req.method==="DELETE"){const removed=items[i];items.splice(i,1);await saveProducts(items);await notifyAdmin("MAHSULOT O‘CHIRILDI\n"+removed.name);return json(res,200,{ok:true})}
    const old=items[i],price=body.price===undefined?old.price:Number(body.price);
    if(!Number.isFinite(price)||price<0)return json(res,400,{error:"Narx noto‘g‘ri."});
    items[i]={...old,name:body.name===undefined?old.name:clean(body.name,120),description:body.description===undefined?old.description:clean(body.description,1500),category:body.category===undefined?old.category:clean(body.category,80),price,currency:body.currency===undefined?old.currency:clean(body.currency,5),image:body.image===undefined?old.image:clean(body.image,1000),categoryImage:body.categoryImage===undefined?old.categoryImage:clean(body.categoryImage,1000),images:body.images===undefined?old.images:(Array.isArray(body.images)?body.images.slice(0,8).map(x=>clean(x,1000)):[]),sku:body.sku===undefined?old.sku:clean(body.sku,64),comparePrice:body.comparePrice===undefined?old.comparePrice:(body.comparePrice===""?null:Math.max(0,Number(body.comparePrice)||0)),brand:body.brand===undefined?old.brand:clean(body.brand,100),tags:body.tags===undefined?old.tags:(Array.isArray(body.tags)?body.tags.slice(0,15).map(x=>clean(x,40)):[]),featured:body.featured===undefined?old.featured:body.featured===true,stock:body.stock===undefined?old.stock:Math.max(0,Math.floor(Number(body.stock)||0)),active:body.active===undefined?old.active:body.active===true,updatedAt:new Date().toISOString()};
-   await saveProducts(items);return json(res,200,{product:items[i]});
+   await saveProducts(items);await notifyAdmin("MAHSULOT YANGILANDI\n"+items[i].name+"\nNarx: "+items[i].price+" "+items[i].currency+"\nQoldiq: "+items[i].stock);return json(res,200,{product:items[i]});
   }
   if(action==="orders"&&req.method==="POST"){
    if(!s)return json(res,401,{error:"Buyurtma berish uchun hisobga kiring."});
@@ -81,11 +102,35 @@ export default async function handler(req,res){
   if(action==="order-status"&&req.method==="PATCH"){
    if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
    const raw=await redis("GET","orif:store:orders"),orders=raw?JSON.parse(raw):[],o=orders.find(x=>x.id===clean(body.id,80));
-   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));await notifyAdmin("Buyurtma holati o‘zgardi: "+o.id+" -> "+o.status);return json(res,200,{order:o});
+   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});const previous=o.status;o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);return json(res,200,{order:o});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
   if(action==="admin-users"&&req.method==="GET"){if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});return json(res,200,{users:await scanUsers()})}
-  if(action==="admin-user-action"&&req.method==="POST"){if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});const key=clean(body.id,220),kind=clean(body.action,20);if(!key.startsWith("orif:user:"))return json(res,400,{error:"Foydalanuvchi ID noto‘g‘ri."});if(kind==="delete"){const targetRaw=await redis("GET",key);if(!targetRaw)return json(res,404,{error:"Foydalanuvchi topilmadi."});const target=JSON.parse(targetRaw);if(isAdmin(target.email)||key==="orif:user:"+b64(String(s.sub).toLowerCase()))return json(res,403,{error:"Admin hisobini bu bo‘limdan o‘chirib bo‘lmaydi."});await redis("DEL",key);await notifyAdmin("Foydalanuvchi o‘chirildi: "+(target.email||target.name||key));return json(res,200,{ok:true})}if(kind==="message"){const raw=await redis("GET",key);if(!raw)return json(res,404,{error:"Foydalanuvchi topilmadi."});const target=JSON.parse(raw),msg=clean(body.message,3500);if(!msg)return json(res,400,{error:"Xabar bo‘sh."});if(key.startsWith("orif:user:telegram:")){const chat=key.slice("orif:user:telegram:".length);const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:msg})});if(!r.ok)return json(res,502,{error:"Telegram xabarni yubormadi."});return json(res,200,{ok:true,channel:"telegram"})}if(target.email&&env("RESEND_API_KEY")&&env("MAIL_FROM")){const r=await fetch("https://api.resend.com/emails",{method:"POST",headers:{Authorization:"Bearer "+env("RESEND_API_KEY"),"Content-Type":"application/json"},body:JSON.stringify({from:env("MAIL_FROM"),to:[target.email],subject:"Orif Store xabari",text:msg})});if(!r.ok)return json(res,502,{error:"Email xabar yuborilmadi."});return json(res,200,{ok:true,channel:"email"})}return json(res,400,{error:"Bu foydalanuvchiga xabar yuborish kanali sozlanmagan."})}return json(res,400,{error:"Amal noto‘g‘ri."})}
+  if(action==="admin-user-action"&&req.method==="POST"){
+   if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
+   const key=clean(body.id,220),kind=clean(body.action,20);
+   if(!key.startsWith("orif:user:"))return json(res,400,{error:"Foydalanuvchi ID noto‘g‘ri."});
+   if(kind==="delete"){
+    const raw=await redis("GET",key);if(!raw)return json(res,404,{error:"Foydalanuvchi topilmadi."});
+    const target=JSON.parse(raw);if(isAdmin(target.email)||key==="orif:user:"+b64(String(s.sub).toLowerCase()))return json(res,403,{error:"Admin hisobini bu bo‘limdan o‘chirib bo‘lmaydi."});
+    await redis("DEL",key);await notifyAdmin("FOYDALANUVCHI O‘CHIRILDI\n"+(target.email||target.name||key));return json(res,200,{ok:true});
+   }
+   if(kind==="message"){
+    const raw=await redis("GET",key);if(!raw)return json(res,404,{error:"Foydalanuvchi topilmadi."});
+    const target=JSON.parse(raw),msg=clean(body.message,3500);if(!msg)return json(res,400,{error:"Xabar bo‘sh."});
+    if(!await sendUserMessage(key,target,msg))return json(res,502,{error:"Xabar yuborilmadi. Foydalanuvchining aloqa kanali yoki server sozlamasini tekshiring."});
+    return json(res,200,{ok:true,channel:key.startsWith("orif:user:telegram:")?"telegram":"email"});
+   }
+   return json(res,400,{error:"Amal noto‘g‘ri."});
+  }
+  if(action==="admin-broadcast"&&req.method==="POST"){
+   if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
+   const msg=clean(body.message,2500);if(!msg)return json(res,400,{error:"Xabar bo‘sh."});
+   const users=await scanUsers();let sent=0,failed=0;
+   for(const user of users){if(user.id==="orif:user:"+b64(String(s.sub).toLowerCase()))continue;const raw=await redis("GET",user.id);if(!raw){failed++;continue;}let target;try{target=JSON.parse(raw)}catch{failed++;continue;}if(await sendUserMessage(user.id,target,msg))sent++;else failed++;}
+   await notifyAdmin("OMMAVIY XABAR YUBORILDI\nYuborildi: "+sent+"\nXatolik: "+failed);
+   return json(res,200,{ok:true,sent,failed,total:users.length});
+  }
   if(action==="admin-settings"&&req.method==="GET"){if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});const chat=await redis("GET","orif:store:admin_chat_id"),raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{adminChatId:chat||"",provider:cfg.provider||"iyzico",cardPaymentsReady:false})}
   if(action==="admin-settings"&&req.method==="POST"){if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});const chat=clean(body.adminChatId,40);if(chat&&!/^-?\d+$/.test(chat))return json(res,400,{error:"Telegram chat ID noto‘g‘ri."});if(chat)await redis("SET","orif:store:admin_chat_id",chat);const provider=body.provider==="Stripe"?"Stripe":"iyzico";await redis("SET","orif:store:payment_settings",JSON.stringify({provider,cardPaymentsReady:false,updatedAt:new Date().toISOString()}));return json(res,200,{ok:true,provider,cardPaymentsReady:false})}
   if(action==="favorites"&&req.method==="GET"){if(!s)return json(res,401,{error:"Hisobga kiring."});const raw=await redis("GET","orif:store:favorites:"+b64(s.sub));return json(res,200,{ids:raw?JSON.parse(raw):[]})}
