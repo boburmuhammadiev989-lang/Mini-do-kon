@@ -35,10 +35,10 @@ async function pollTelegram(kind){
    setMessage(kind==="quick"?"Telegram kodingiz yuborildi. 6 xonali kodni kiriting.":"Telegram botdagi ro‘yxatdan o‘tish tugadi. Bot yuborgan 6 xonali kodni kiriting.");
   } else if(d.status==="already_registered"){
    stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
-   setMessage("Bu Telegram hisobida profil allaqachon mavjud. Yangi ro‘yxatdan o‘tish o‘rniga «Kirish» orqali hisobingizni tiklang.",true);
+   setMessage("Bu Telegram hisobida profil allaqachon mavjud. «Profilni tiklash» tugmasidan foydalaning.",true);
   } else if(d.status==="no_account"){
    stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
-   setMessage("Bu Telegram hisobida profil topilmadi. Yangi profil yaratish tugmasini tanlang.",true);
+   setMessage("Bu Telegram hisobida profil topilmadi. Agar profilingiz bo‘lmasa, yangi profil yarating.",true);
   } else if(d.status==="expired"||d.status==="failed"){
    stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
    setMessage("Telegram sessiyasi tugadi. Qayta boshlang.",true);
@@ -81,7 +81,7 @@ $("telegram").addEventListener("click",()=>{
  $("telegramPanel").hidden=false;
  $("telegramChoices").hidden=false;
  $("botLink").hidden=true;
- setMessage("Telegram usulini tanlang: yangi profil yarating yoki mavjud profilingizga kod bilan kiring.");
+ setMessage("Telegram orqali yangi profil yarating yoki avvalgi profilingizni tiklang.");
 });
 $("telegramRegister").addEventListener("click",()=>beginTelegramFlow("register"));
 $("telegramQuickLogin").addEventListener("click",()=>beginTelegramFlow("quick"));
