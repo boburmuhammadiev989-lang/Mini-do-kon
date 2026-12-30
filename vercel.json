@@ -3,6 +3,10 @@
   "trailingSlash": false,
   "rewrites": [
     {
+      "source": "/:secret([a-f0-9]{48})",
+      "destination": "/api/admin-entry?key=:secret"
+    },
+    {
       "source": "/delete-account",
       "destination": "/delete-account.html"
     },
