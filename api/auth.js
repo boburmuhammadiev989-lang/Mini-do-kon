@@ -257,9 +257,9 @@ async function googleCallback(req, res) {
   if (!info.email || info.email_verified !== true) throw new Error("Google email is not verified");
   const email = String(info.email).toLowerCase();
   const existingGoogleUser = await getUser(email);
-  if (!existingGoogleUser && !(await limit("orif:rate:signup:global", 500, 86400))) { res.statusCode = 302; res.setHeader("Location", "/register?error=signup_limit"); return res.end(); }
   if (intent === "register" && existingGoogleUser) { res.statusCode = 302; res.setHeader("Location", "/register?error=already_registered"); return res.end(); }
   if (intent !== "register" && !existingGoogleUser) { res.statusCode = 302; res.setHeader("Location", "/login?error=no_account"); return res.end(); }
+  if (!existingGoogleUser && !(await limit("orif:rate:signup:global", 500, 86400))) { res.statusCode = 302; res.setHeader("Location", "/register?error=signup_limit"); return res.end(); }
   const user = existingGoogleUser || { email, createdAt: new Date().toISOString() };
   user.name = info.name || user.name || email.split("@")[0];
   user.authProvider = "google";
