@@ -116,6 +116,7 @@ $("copyCode").addEventListener("click",async()=>{const code=codeValue();if(code.
 const urlError=new URLSearchParams(location.search).get("error");
 if(urlError==="already_registered")setMessage("Bu hisob allaqachon mavjud. Ro‘yxatdan qayta o‘tish shart emas — «Kirish» orqali hisobingizga kiring.",true);
 if(urlError==="no_account")setMessage("Bu Google email bilan hisob topilmadi. Avval «Ro‘yxatdan o‘tish» bo‘limidan hisob yarating.",true);
+if(urlError==="signup_limit")setMessage("Bugungi yangi hisob yaratish limiti tugadi. Ertaga qayta urinib ko‘ring.",true);
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
