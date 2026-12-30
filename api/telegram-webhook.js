@@ -84,6 +84,14 @@ async function begin(chatId, token) {
     return;
   }
   const onboard = JSON.parse(raw);
+  if (onboard.purpose !== "quick_login") {
+    const priorAccount = await redis("GET", userKey(String(chatId)));
+    if (priorAccount) {
+      await updateOnboarding(token, { status: "already_registered", telegramId: String(chatId) });
+      await send(chatId, "Bu Telegram hisobida Orif Store profili allaqachon mavjud. Yangi profil ochmang — saytga qaytib «Kirish» orqali profilingizni tiklang: " + site());
+      return;
+    }
+  }
   if (onboard.purpose === "quick_login") {
     if (onboard.status !== "waiting") {
       await send(chatId, "Bu tezkor kirish havolasi allaqachon ishlatilgan. Saytda yangi kod so‘rang.");
