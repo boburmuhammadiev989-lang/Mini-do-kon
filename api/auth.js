@@ -194,12 +194,12 @@ async function verifyOtp(res, body) {
     await redis("SET", otpKey(identifier), JSON.stringify(record), "EX", OTP_TTL);
     return json(res, 400, { error: "Kod noto‘g‘ri. Qayta tekshiring." });
   }
-  await redis("DEL", otpKey(identifier));
   const existingUser = await getUser(identifier);
-  if (!isTelegram && record.purpose === "register" && existingUser) return json(res, 409, { error: "Bu email bilan hisob allaqachon mavjud. Kirish bo‘limidan hisobingizni tiklang." });
-  if (!isTelegram && record.purpose !== "register" && !existingUser) return json(res, 404, { error: "Hisob topilmadi. Avval ro‘yxatdan o‘ting." });
+  if (!isTelegram && record.purpose === "register" && existingUser) { await redis("DEL", otpKey(identifier)); return json(res, 409, { error: "Bu email bilan hisob allaqachon mavjud. Kirish bo‘limidan hisobingizni tiklang." }); }
+  if (!isTelegram && record.purpose !== "register" && !existingUser) { await redis("DEL", otpKey(identifier)); return json(res, 404, { error: "Hisob topilmadi. Avval ro‘yxatdan o‘ting." }); }
   const isNewUser = !existingUser;
   if (isNewUser && !(await limit("orif:rate:signup:global", 500, 86400))) return json(res, 429, { error: "Bugungi ro‘yxatdan o‘tish limiti to‘ldi. Ertaga qayta urinib ko‘ring." });
+  await redis("DEL", otpKey(identifier));
   const user = record.pendingUser || existingUser || { email: identifier, name: identifier.split("@")[0], createdAt: new Date().toISOString() };
   user.lastLoginAt = new Date().toISOString();
   await saveUser(user);
