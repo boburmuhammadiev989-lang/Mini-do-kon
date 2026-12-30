@@ -39,6 +39,10 @@ function createSession(email) {
   const payload = b64(JSON.stringify({ sub: email, exp: Math.floor(Date.now() / 1000) + SESSION_TTL }));
   return payload + "." + sign(payload);
 }
+function createAdminSession(email) {
+  const payload = b64(JSON.stringify({ sub: email, exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60, scope: "admin" }));
+  return payload + "." + sign(payload);
+}
 function readSession(req) {
   const token = cookies(req).orif_session;
   if (!token || !env("SESSION_SECRET")) return null;
@@ -55,6 +59,7 @@ function readSession(req) {
 }
 function userKey(identifier) { const value = String(identifier).toLowerCase(); return value.startsWith("telegram:") ? "orif:user:telegram:" + value.slice(9) : "orif:user:" + b64(value); }
 function otpKey(email) { return "orif:otp:" + b64(email.toLowerCase()); }
+function isAdminEmail(email) { return (env("ADMIN_EMAILS") || "muhammadievorif775@gmail.com").split(",").map(x => x.trim().toLowerCase()).includes(String(email || "").toLowerCase()); }
 
 async function redis(...command) {
   const url = env("UPSTASH_REDIS_REST_URL") || env("KV_REST_API_URL");
@@ -141,7 +146,11 @@ async function sendEmail(to, code) {
 }
 async function sendOtp(req, res, body) {
   const email = String(body.email || "").trim().toLowerCase();
+  const purpose = body.purpose === "register" ? "register" : "login";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) return json(res, 400, { error: "Email manzilini to‘g‘ri kiriting." });
+  const existingAccount = await getUser(email);
+  if (purpose === "register" && existingAccount) return json(res, 409, { error: "Bu email bilan hisob allaqachon mavjud. Qayta ro‘yxatdan o‘tmang — «Kirish / Hisobni tiklash» bo‘limidan foydalaning." });
+  if (purpose === "login" && !existingAccount) return json(res, 404, { error: "Bu email bilan hisob topilmadi. Avval bir marta ro‘yxatdan o‘ting." });
   const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
   if (!(await limit("orif:rate:v2:ip:" + sha(ip), 10, 3600))) return json(res, 429, { error: "Juda ko‘p urinish. Keyinroq qayta urinib ko‘ring." });
   if (!(await limit("orif:rate:v2:email:" + sha(email), 5, 3600))) return json(res, 429, { error: "Bu email uchun limit tugadi. Bir soatdan keyin urinib ko‘ring." });
@@ -152,7 +161,7 @@ async function sendOtp(req, res, body) {
     if (wait > 0) return json(res, 429, { error: `Yangi kod so‘rash uchun ${wait} soniya kuting.`, retryAfter: wait });
   }
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0 };
+  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, purpose };
   await redis("SET", otpKey(email), JSON.stringify(record), "EX", OTP_TTL);
   try {
     await sendEmail(email, code);
@@ -187,6 +196,8 @@ async function verifyOtp(res, body) {
   }
   await redis("DEL", otpKey(identifier));
   const existingUser = await getUser(identifier);
+  if (!isTelegram && record.purpose === "register" && existingUser) return json(res, 409, { error: "Bu email bilan hisob allaqachon mavjud. Kirish bo‘limidan hisobingizni tiklang." });
+  if (!isTelegram && record.purpose !== "register" && !existingUser) return json(res, 404, { error: "Hisob topilmadi. Avval ro‘yxatdan o‘ting." });
   const isNewUser = !existingUser;
   const user = record.pendingUser || existingUser || { email: identifier, name: identifier.split("@")[0], createdAt: new Date().toISOString() };
   user.lastLoginAt = new Date().toISOString();
@@ -196,10 +207,12 @@ async function verifyOtp(res, body) {
   setCookie(res, "orif_session", createSession(sessionId), SESSION_TTL);
   return json(res, 200, { ok: true, user: { email: user.email || "", name: user.name || "", provider: user.authProvider || record.provider || "email" } });
 }
-async function googleStart(res) {
+async function googleStart(req, res) {
   if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !site()) return json(res, 503, { error: "Google OAuth kalitlari sozlanmagan." });
   const state = randomBytes(24).toString("hex");
   setCookie(res, "orif_oauth_state", state, 600, "/api/auth", "orif.store");
+  const intent = new URL(req.url, site()).searchParams.get("intent") === "register" ? "register" : "login";
+  setCookie(res, "orif_oauth_intent", intent, 600, "/api/auth", "orif.store");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: env("GOOGLE_CLIENT_ID"),
@@ -216,7 +229,9 @@ async function googleStart(res) {
 async function googleCallback(req, res) {
   const query = new URL(req.url, site()).searchParams;
   const stateCookie = cookies(req).orif_oauth_state;
+  const intent = cookies(req).orif_oauth_intent || "login";
   clearCookie(res, "orif_oauth_state", "/api/auth", "orif.store");
+  clearCookie(res, "orif_oauth_intent", "/api/auth", "orif.store");
   if (!stateCookie || query.get("state") !== stateCookie || !query.get("code")) {
     res.statusCode = 302; res.setHeader("Location", "/?auth_error=google"); return res.end();
   }
@@ -241,6 +256,8 @@ async function googleCallback(req, res) {
   if (!info.email || info.email_verified !== true) throw new Error("Google email is not verified");
   const email = String(info.email).toLowerCase();
   const existingGoogleUser = await getUser(email);
+  if (intent === "register" && existingGoogleUser) { res.statusCode = 302; res.setHeader("Location", "/register?error=already_registered"); return res.end(); }
+  if (intent !== "register" && !existingGoogleUser) { res.statusCode = 302; res.setHeader("Location", "/login?error=no_account"); return res.end(); }
   const user = existingGoogleUser || { email, createdAt: new Date().toISOString() };
   user.name = info.name || user.name || email.split("@")[0];
   user.authProvider = "google";
@@ -356,7 +373,7 @@ export default async function handler(req, res) {
     const missing = requireConfig();
     if (missing.length) return json(res, 503, { error: "Server sozlamalari to‘liq emas.", missing });
     action = new URL(req.url, site()).searchParams.get("action") || "me";
-    if (action === "google-start" && req.method === "GET") return await googleStart(res);
+    if (action === "google-start" && req.method === "GET") return await googleStart(req, res);
     if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
     if (action === "telegram-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramOnboarding(res); }
     if (action === "telegram-status" && req.method === "GET") return await telegramOnboardingStatus(req, res);
@@ -364,11 +381,23 @@ export default async function handler(req, res) {
     if (action === "me" && req.method === "GET") return await me(req, res);
     if (action === "logout" && req.method === "POST") {
       clearCookie(res, "orif_session");
+      clearCookie(res, "orif_admin");
       return json(res, 200, { ok: true });
     }
     if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." });
     if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
     const body = await readBody(req);
+    if (action === "admin-unlock") {
+      const session = readSession(req);
+      if (!session || !isAdminEmail(session.sub)) return json(res, 403, { error: "Admin hisobiga ruxsat yo‘q." });
+      const expectedCode = env("ADMIN_ACCESS_CODE");
+      if (!expectedCode) return json(res, 503, { error: "Admin kirish kodi serverda sozlanmagan." });
+      const a = Buffer.from(sha(String(body.code || "")));
+      const b = Buffer.from(sha(expectedCode));
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return json(res, 401, { error: "Admin kodi noto‘g‘ri." });
+      setCookie(res, "orif_admin", createAdminSession(session.sub), 12 * 60 * 60);
+      return json(res, 200, { ok: true });
+    }
     if (action === "send-otp") return await sendOtp(req, res, body);
     if (action === "verify-otp") return await verifyOtp(res, body);
     if (action === "save-profile") {
