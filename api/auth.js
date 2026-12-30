@@ -392,6 +392,8 @@ export default async function handler(req, res) {
       if (!session || !isAdminEmail(session.sub)) return json(res, 403, { error: "Admin hisobiga ruxsat yo‘q." });
       const expectedCode = env("ADMIN_ACCESS_CODE");
       if (!expectedCode) return json(res, 503, { error: "Admin kirish kodi serverda sozlanmagan." });
+      const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
+      if (!(await limit("orif:rate:admin-pin:" + sha(session.sub + ":" + ip), 5, 900))) return json(res, 429, { error: "Admin kodi uchun urinishlar vaqtincha cheklangan. 15 daqiqadan keyin urinib ko‘ring." });
       const a = Buffer.from(sha(String(body.code || "")));
       const b = Buffer.from(sha(expectedCode));
       if (a.length !== b.length || !timingSafeEqual(a, b)) return json(res, 401, { error: "Admin kodi noto‘g‘ri." });
