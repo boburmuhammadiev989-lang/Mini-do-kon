@@ -33,6 +33,9 @@ async function pollTelegram(kind){
   if(d.status==="otp_sent"){
    stopPolling();showCode("telegram:"+d.telegramId);
    setMessage(kind==="quick"?"Telegram kodingiz yuborildi. 6 xonali kodni kiriting.":"Telegram botdagi ro‘yxatdan o‘tish tugadi. Bot yuborgan 6 xonali kodni kiriting.");
+  } else if(d.status==="already_registered"){
+   stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
+   setMessage("Bu Telegram hisobida profil allaqachon mavjud. Yangi ro‘yxatdan o‘tish o‘rniga «Kirish» orqali hisobingizni tiklang.",true);
   } else if(d.status==="no_account"){
    stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
    setMessage("Bu Telegram hisobida profil topilmadi. Yangi profil yaratish tugmasini tanlang.",true);
@@ -95,7 +98,7 @@ $("copyStartCommand").addEventListener("click",async()=>{
 $("sendCode").addEventListener("click",async()=>{
  const email=$("email").value.trim().toLowerCase();
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){setMessage("Email manzilini to‘g‘ri kiriting.",true);return;}
- try{const d=await request("send-otp","POST",{email});showCode(email);cooldown(d.retryAfter||60);setMessage("Emailingizga 6 xonali kod yuborildi.");}
+ try{const d=await request("send-otp","POST",{email,purpose:mode});showCode(email);cooldown(d.retryAfter||60);setMessage("Emailingizga 6 xonali kod yuborildi.");}
  catch(e){setMessage(e.message,true);}
 });
 $("verify").addEventListener("click",async()=>{
@@ -107,9 +110,13 @@ $("verify").addEventListener("click",async()=>{
  finally{$("verify").disabled=false;}
 });
 $("restart").addEventListener("click",()=>{stopPolling();telegramToken="";identifier="";$("telegramPanel").hidden=false;$("telegramChoices").hidden=false;$("botLink").hidden=true;$("copyStartCommand").hidden=true;$("startCommand").hidden=true;$("codePanel").hidden=true;if(waitTimer){clearInterval(waitTimer);waitTimer=null;}codeInputs.forEach(el=>el.value="");setMessage("Telegram usulini tanlang.");});
-$("google").addEventListener("click",()=>{location.href="/api/auth?action=google-start";});
+$("google").addEventListener("click",()=>{location.href="/api/auth?action=google-start&intent="+mode;});
 const initialEmail=new URLSearchParams(location.search).get("email");if(initialEmail&&initialEmail.length<=254) $("email").value=initialEmail;
 $("copyCode").addEventListener("click",async()=>{const code=codeValue();if(code.length!==6){setMessage("Avval 6 xonali kodni kiriting.",true);return;}try{await navigator.clipboard.writeText(code);setMessage("Tasdiqlash kodi nusxalandi.");}catch{setMessage("Nusxalash imkoni bo‘lmadi. Kodni belgilang va qo‘lda nusxalang.",true);}});
+const urlError=new URLSearchParams(location.search).get("error");
+if(urlError==="already_registered")setMessage("Bu hisob allaqachon mavjud. Ro‘yxatdan qayta o‘tish shart emas — «Kirish» orqali hisobingizga kiring.",true);
+if(urlError==="no_account")setMessage("Bu Google email bilan hisob topilmadi. Avval «Ro‘yxatdan o‘tish» bo‘limidan hisob yarating.",true);
+if(urlError==="signup_limit")setMessage("Bugungi yangi hisob yaratish limiti tugadi. Ertaga qayta urinib ko‘ring.",true);
 document.title=mode==="register"?"Ro‘yxatdan o‘tish — Orif Store":"Hisobga kirish — Orif Store";
 $("heading").textContent=mode==="register"?"Orif Store’da ro‘yxatdan o‘ting":"Orif Store hisobiga kiring";
 $("intro").textContent=mode==="register"?"Hisob yaratish uchun Google, Telegram yoki email usulini tanlang. Telegram orqali ro‘yxatdan o‘tishda ma’lumotlaringiz botda bosqichma-bosqich olinadi.":"Google, Telegram yoki email orqali hisobingizga kiring.";
