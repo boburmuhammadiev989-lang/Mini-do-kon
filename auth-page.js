@@ -33,6 +33,9 @@ async function pollTelegram(kind){
   if(d.status==="otp_sent"){
    stopPolling();showCode("telegram:"+d.telegramId);
    setMessage(kind==="quick"?"Telegram kodingiz yuborildi. 6 xonali kodni kiriting.":"Telegram botdagi ro‘yxatdan o‘tish tugadi. Bot yuborgan 6 xonali kodni kiriting.");
+  } else if(d.status==="already_registered"){
+   stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
+   setMessage("Bu Telegram hisobida profil allaqachon mavjud. Yangi ro‘yxatdan o‘tish o‘rniga «Kirish» orqali hisobingizni tiklang.",true);
   } else if(d.status==="no_account"){
    stopPolling();$("telegramChoices").hidden=false;$("botLink").hidden=true;
    setMessage("Bu Telegram hisobida profil topilmadi. Yangi profil yaratish tugmasini tanlang.",true);
