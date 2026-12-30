@@ -1,0 +1,46 @@
+name: Orif Store source checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check server and client JavaScript
+        run: |
+          node --check api/auth.js
+          node --check api/store.js
+          node --check api/telegram-webhook.js
+          node --check auth-page.js
+      - name: Check inline scripts in HTML
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, subprocess, tempfile
+          for name in ["index.html", "admin.html", "public/index.html"]:
+              path = pathlib.Path(name)
+              if not path.exists():
+                  continue
+              source = path.read_text(encoding="utf-8")
+              for number, match in enumerate(re.finditer(r"<script\\b[^>]*>([\\s\\S]*?)</script>", source, re.I), 1):
+                  code = match.group(1).strip()
+                  if not code:
+                      continue
+                  with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as temp:
+                      temp.write(code)
+                      temp.flush()
+                      result = subprocess.run(["node", "--check", temp.name], capture_output=True, text=True)
+                      if result.returncode:
+                          raise SystemExit(f"{name} inline script {number} failed:\\n{result.stderr}")
+              print(f"{name}: inline scripts OK")
+          PY
+      - name: Check security gates exist
+        run: |
+          grep -q 'purpose === "register"' api/auth.js
+          grep -q 'admin-unlock' api/auth.js
+          grep -q 'adminUnlocked(req,s)' api/store.js
+          grep -q 'already_registered' api/telegram-webhook.js
