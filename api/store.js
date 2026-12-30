@@ -107,7 +107,7 @@ export default async function handler(req,res){
   }
   if(action==="orders"&&req.method==="GET"){
    if(!s)return json(res,401,{error:"Hisobga kiring."});const raw=await redis("GET","orif:store:orders"),orders=raw?JSON.parse(raw):[];
-   return json(res,200,{orders:isAdmin(s.sub)?orders:orders.filter(o=>o.user===s.sub)});
+   return json(res,200,{orders:adminUnlocked(req,s)&&isAdmin(s.sub)?orders:orders.filter(o=>o.user===s.sub)});
   }
   if(action==="order-status"&&req.method==="PATCH"){
    if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});
