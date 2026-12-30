@@ -88,13 +88,13 @@ async function begin(chatId, token) {
     const priorAccount = await redis("GET", userKey(String(chatId)));
     if (priorAccount) {
       await updateOnboarding(token, { status: "already_registered", telegramId: String(chatId) });
-      await send(chatId, "Bu Telegram hisobida Orif Store profili allaqachon mavjud. Yangi profil ochmang — saytga qaytib «Kirish» orqali profilingizni tiklang: " + site());
+      await send(chatId, "Bu Telegram hisobida Orif Store profili allaqachon mavjud. Yangi profil ochmang — saytga qaytib «Profilni tiklash» orqali profilingizni oching: " + site());
       return;
     }
   }
   if (onboard.purpose === "quick_login") {
     if (onboard.status !== "waiting") {
-      await send(chatId, "Bu tezkor kirish havolasi allaqachon ishlatilgan. Saytda yangi kod so‘rang.");
+      await send(chatId, "Bu profilni tiklash havolasi allaqachon ishlatilgan. Saytda yangi kod so‘rang.");
       return;
     }
     const telegramId = String(chatId);
@@ -127,7 +127,7 @@ async function begin(chatId, token) {
     const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
     await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
     await updateOnboarding(token, { status: "otp_sent", telegramId });
-    await send(chatId, "Orif Store’ga tezkor kirish kodingiz:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
+    await send(chatId, "Orif Store’ga profilni tiklash kodingiz:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
       reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] }
     });
   }
