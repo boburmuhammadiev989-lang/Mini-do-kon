@@ -17,7 +17,7 @@ async function redis(...cmd){
  const j=await r.json();if(!r.ok||j.error)throw Error("Storage operation failed");return j.result;
 }
 async function read(req){if(req.body&&typeof req.body==="object")return req.body;if(typeof req.body==="string")return JSON.parse(req.body||"{}");let s="";for await(const c of req){s+=c.toString();if(s.length>30000)throw Error("Too large")}return JSON.parse(s||"{}")}
-const json=(res,status,data)=>{res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control","no-store");res.end(JSON.stringify(data))};
+const json=(res,status,data,cache="no-store")=>{res.statusCode=status;res.setHeader("Content-Type","application/json; charset=utf-8");res.setHeader("Cache-Control",cache);res.end(JSON.stringify(data))};
 const clean=(v,n=300)=>String(v??"").trim().slice(0,n);
 const isAdmin=email=>(env("ADMIN_EMAILS")||"muhammadievorif775@gmail.com").split(",").map(x=>x.trim().toLowerCase()).includes(String(email||"").toLowerCase());
 async function allProducts(){const raw=await redis("GET","orif:store:products");return raw?JSON.parse(raw):[]}
@@ -54,7 +54,7 @@ export default async function handler(req,res){
   const u=new URL(req.url,site()), action=u.searchParams.get("action")||"products", s=session(req), body=["POST","PUT","PATCH","DELETE"].includes(req.method)?await read(req):{};
   if(req.method==="GET"&&action==="products"){
    const all=await allProducts();const active=all.filter(p=>p.active!==false);
-   return json(res,200,{products:active.sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))});
+   return json(res,200,{products:active.sort((a,b)=>(b.createdAt||"").localeCompare(a.createdAt||""))},"public, max-age=0, s-maxage=20, stale-while-revalidate=60");
   }
   if(req.method==="GET"&&action==="admin-products"){
    if(!s||!isAdmin(s.sub))return json(res,403,{error:"Admin huquqi kerak."});
