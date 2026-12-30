@@ -26,10 +26,10 @@ jobs:
               if not path.exists():
                   continue
               source = path.read_text(encoding="utf-8")
-              pattern = r"<script\\b([^>]*)>([\\s\\S]*?)</script>"
+              pattern = r"<script\b([^>]*)>([\s\S]*?)</script>"
               for number, match in enumerate(re.finditer(pattern, source, re.I), 1):
                   attrs, raw_code = match.group(1), match.group(2)
-                  if re.search(r'type\\s*=\\s*["\\']application/ld\\+json["\\']', attrs, re.I):
+                  if re.search(r'type\s*=\s*["\']application/ld\+json["\']', attrs, re.I):
                       continue
                   code = raw_code.strip()
                   if not code:
@@ -39,7 +39,7 @@ jobs:
                       temp.flush()
                       result = subprocess.run(["node", "--check", temp.name], capture_output=True, text=True)
                       if result.returncode:
-                          raise SystemExit(f"{name} inline script {number} failed:\\n{result.stderr}")
+                          raise SystemExit(f"{name} inline script {number} failed:\n{result.stderr}")
               print(f"{name}: inline scripts OK")
           PY
       - name: Check security gates exist
