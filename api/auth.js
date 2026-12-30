@@ -396,15 +396,77 @@ export default async function handler(req, res) {
     if (action === "admin-unlock") {
       const session = readSession(req);
       if (!session || !isAdminEmail(session.sub)) return json(res, 403, { error: "Admin hisobiga ruxsat yo‘q." });
-      const expectedCode = env("ADMIN_ACCESS_CODE");
-      if (!expectedCode) return json(res, 503, { error: "Admin kirish kodi serverda sozlanmagan." });
-      const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
-      if (!(await limit("orif:rate:admin-pin:" + sha(session.sub + ":" + ip), 5, 900))) return json(res, 429, { error: "Admin kodi uchun urinishlar vaqtincha cheklangan. 15 daqiqadan keyin urinib ko‘ring." });
-      const a = Buffer.from(sha(String(body.code || "")));
-      const b = Buffer.from(sha(expectedCode));
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return json(res, 401, { error: "Admin kodi noto‘g‘ri." });
+      const id = sha(String(session.sub).toLowerCase());
+      const lockedKey = "orif:admin:locked:" + id;
+      if (await redis("GET", lockedKey)) return json(res, 423, { error: "Admin paneli xavfsizlik sababli 24 soatga bloklangan." });
+      const failKey = "orif:admin:pin-fail:" + id;
+      const failures = Number(await redis("GET", failKey) || 0);
+      const recoveryUsed = Boolean(await redis("GET", "orif:admin:recovery-used:" + id));
+      if (failures >= 3) return json(res, 429, { error: recoveryUsed ? "Email orqali tiklash imkoniyati hozircha ishlatib bo‘lingan." : "Uchta urinish tugadi. Email orqali oxirgi tiklash imkoniyatidan foydalaning.", recoveryAvailable: !recoveryUsed });
+      const configuredCode = env("ADMIN_ACCESS_CODE");
+      const storedHash = await redis("GET", "orif:admin:pin-hash:" + id);
+      if (!configuredCode && !storedHash) return json(res, 503, { error: "Admin kirish kodi serverda sozlanmagan." });
+      const supplied = Buffer.from(sha(String(body.code || "") + env("SESSION_SECRET")));
+      const expected = Buffer.from(storedHash || sha(configuredCode + env("SESSION_SECRET")));
+      if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+        const n = Number(await redis("INCR", failKey));
+        if (n === 1) await redis("EXPIRE", failKey, 86400);
+        const available = n >= 3 && !(await redis("GET", "orif:admin:recovery-used:" + id));
+        return json(res, 401, { error: n >= 3 ? "Uchta urinish tugadi. Email orqali oxirgi tiklash imkoniyatidan foydalaning." : "Admin kodi noto‘g‘ri. Qolgan urinish: " + (3 - n), recoveryAvailable: available });
+      }
+      await redis("DEL", failKey);
       setCookie(res, "orif_admin", createAdminSession(session.sub), 12 * 60 * 60);
       return json(res, 200, { ok: true });
+    }
+    if (action === "admin-recovery-send") {
+      const session = readSession(req);
+      if (!session || !isAdminEmail(session.sub)) return json(res, 403, { error: "Admin hisobiga ruxsat yo‘q." });
+      const id = sha(String(session.sub).toLowerCase());
+      if (await redis("GET", "orif:admin:locked:" + id)) return json(res, 423, { error: "Admin paneli 24 soatga bloklangan." });
+      const failures = Number(await redis("GET", "orif:admin:pin-fail:" + id) || 0);
+      if (failures < 3) return json(res, 403, { error: "Email orqali tiklash faqat uchta noto‘g‘ri urinishdan keyin ochiladi." });
+      const recoveryEmail = (env("ADMIN_RECOVERY_EMAIL") || "muhammadievorif775@gmail.com").trim().toLowerCase();
+      if (String(session.sub).toLowerCase() !== recoveryEmail) return json(res, 403, { error: "Admin email tiklash manziliga mos kelmaydi." });
+      const usedKey = "orif:admin:recovery-used:" + id;
+      const claimed = await redis("SET", usedKey, "1", "NX", "EX", 86400);
+      if (claimed !== "OK") return json(res, 429, { error: "Oxirgi email orqali tiklash imkoniyati allaqachon ishlatilgan." });
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      await redis("SET", "orif:admin:recovery-otp:" + id, sha(code + env("SESSION_SECRET")), "EX", 300);
+      try {
+        await sendEmail(recoveryEmail, code);
+      } catch (error) {
+        await redis("DEL", usedKey, "orif:admin:recovery-otp:" + id);
+        throw error;
+      }
+      return json(res, 200, { ok: true, expiresIn: 300, message: "Bir martalik tiklash kodi admin emailiga yuborildi." });
+    }
+    if (action === "admin-recovery-verify") {
+      const session = readSession(req);
+      if (!session || !isAdminEmail(session.sub)) return json(res, 403, { error: "Admin hisobiga ruxsat yo‘q." });
+      const id = sha(String(session.sub).toLowerCase());
+      const lockedKey = "orif:admin:locked:" + id;
+      if (await redis("GET", lockedKey)) return json(res, 423, { error: "Admin paneli 24 soatga bloklangan." });
+      const failKey = "orif:admin:pin-fail:" + id;
+      if (Number(await redis("GET", failKey) || 0) < 3 || !(await redis("GET", "orif:admin:recovery-used:" + id))) return json(res, 403, { error: "Tiklash jarayoni ochilmagan." });
+      const newCode = String(body.newCode || "");
+      if (newCode.length < 12 || newCode.length > 128) return json(res, 400, { error: "Yangi admin kodi kamida 12 ta belgidan iborat bo‘lsin." });
+      const otpKey = "orif:admin:recovery-otp:" + id;
+      const expectedHash = await redis("GET", otpKey);
+      if (!expectedHash) {
+        await redis("SET", lockedKey, "1", "EX", 86400);
+        return json(res, 423, { error: "Tiklash kodi muddati tugadi. Admin paneli 24 soatga bloklandi." });
+      }
+      const suppliedHash = Buffer.from(sha(String(body.code || "").replace(/\\D/g, "") + env("SESSION_SECRET")));
+      const expected = Buffer.from(expectedHash);
+      if (suppliedHash.length !== expected.length || !timingSafeEqual(suppliedHash, expected)) {
+        await redis("DEL", otpKey);
+        await redis("SET", lockedKey, "1", "EX", 86400);
+        return json(res, 423, { error: "Email tasdiqlash kodi noto‘g‘ri. Admin paneli 24 soatga bloklandi." });
+      }
+      await redis("SET", "orif:admin:pin-hash:" + id, sha(newCode + env("SESSION_SECRET")));
+      await redis("DEL", otpKey, failKey);
+      setCookie(res, "orif_admin", createAdminSession(session.sub), 12 * 60 * 60);
+      return json(res, 200, { ok: true, message: "Yangi admin kodi saqlandi." });
     }
     if (action === "send-otp") return await sendOtp(req, res, body);
     if (action === "verify-otp") return await verifyOtp(res, body);
