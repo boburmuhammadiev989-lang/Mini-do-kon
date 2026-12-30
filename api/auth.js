@@ -456,7 +456,7 @@ export default async function handler(req, res) {
         await redis("SET", lockedKey, "1", "EX", 86400);
         return json(res, 423, { error: "Tiklash kodi muddati tugadi. Admin paneli 24 soatga bloklandi." });
       }
-      const suppliedHash = Buffer.from(sha(String(body.code || "").replace(/\\D/g, "") + env("SESSION_SECRET")));
+      const suppliedHash = Buffer.from(sha(String(body.code || "").replace(/[^0-9]/g, "") + env("SESSION_SECRET")));
       const expected = Buffer.from(expectedHash);
       if (suppliedHash.length !== expected.length || !timingSafeEqual(suppliedHash, expected)) {
         await redis("DEL", otpKey);
