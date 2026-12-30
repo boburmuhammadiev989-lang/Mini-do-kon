@@ -14,37 +14,35 @@ jobs:
       - name: Check server and client JavaScript
         run: |
           node --check api/auth.js
+          node --check api/admin-entry.js
           node --check api/store.js
           node --check api/telegram-webhook.js
           node --check auth-page.js
-      - name: Check inline scripts in HTML
+      - name: Check private admin page inline JavaScript
         run: |
           python3 - <<'PY'
-          import pathlib, re, subprocess, tempfile
-          for name in ["index.html", "admin.html", "public/index.html"]:
-              path = pathlib.Path(name)
-              if not path.exists():
+          import json, pathlib, re, subprocess, tempfile
+          source = pathlib.Path("api/admin-entry.js").read_text(encoding="utf-8")
+          match = re.search(r"const ADMIN_HTML = (.*);\\n\\nexport default", source)
+          if not match:
+              raise SystemExit("Could not extract private admin HTML")
+          html = json.loads(match.group(1))
+          for number, script in enumerate(re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script>", html, re.I), 1):
+              if not script.strip():
                   continue
-              source = path.read_text(encoding="utf-8")
-              pattern = r"<script\b([^>]*)>([\s\S]*?)</script>"
-              for number, match in enumerate(re.finditer(pattern, source, re.I), 1):
-                  attrs, raw_code = match.group(1), match.group(2)
-                  if re.search(r'type\s*=\s*["\']application/ld\+json["\']', attrs, re.I):
-                      continue
-                  code = raw_code.strip()
-                  if not code:
-                      continue
-                  with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as temp:
-                      temp.write(code)
-                      temp.flush()
-                      result = subprocess.run(["node", "--check", temp.name], capture_output=True, text=True)
-                      if result.returncode:
-                          raise SystemExit(f"{name} inline script {number} failed:\n{result.stderr}")
-              print(f"{name}: inline scripts OK")
+              with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as temp:
+                  temp.write(script)
+                  temp.flush()
+                  result = subprocess.run(["node", "--check", temp.name], capture_output=True, text=True)
+                  if result.returncode:
+                      raise SystemExit(f"Private admin inline script {number} failed:\\n{result.stderr}")
+          print("Private admin inline scripts OK")
           PY
       - name: Check security gates exist
         run: |
-          grep -q 'purpose === "register"' api/auth.js
-          grep -q 'admin-unlock' api/auth.js
+          test ! -e admin.html
+          grep -q 'admin-recovery-send' api/auth.js
+          grep -q 'admin-recovery-verify' api/auth.js
+          grep -q 'ADMIN_PANEL_PATH' api/admin-entry.js
           grep -q 'adminUnlocked(req,s)' api/store.js
           grep -q 'already_registered' api/telegram-webhook.js
