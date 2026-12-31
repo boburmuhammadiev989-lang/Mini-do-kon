@@ -369,14 +369,34 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>$("splash").classList.add("d
   raf=requestAnimationFrame(draw);
  }
 
- function openShareCard(){
-  const w=words(),overlay=document.createElement("div");overlay.className="overlay open";overlay.style.zIndex="110";
-  overlay.innerHTML='<div class="modal"><div class="modal-head"><h2>'+w.shareTitle+'</h2><button class="close" type="button">'+w.close+'</button></div><div class="winter-modal-card"><div class="big-greeting">🎅🏻 🎄 🎁</div><h3>'+w.cardTitle+'</h3><p>'+w.cardText+'</p><strong>ORIF STORE</strong></div><div class="winter-share-links"><a href="https://t.me/share/url?url='+encodeURIComponent(storeUrl)+'&text='+encodeURIComponent(w.shareText)+'" target="_blank" rel="noopener">'+w.telegram+'</a><a href="mailto:?subject='+encodeURIComponent(w.shareTitle)+'&body='+encodeURIComponent(w.shareText+" "+storeUrl)+'">'+w.email+'</a></div><button class="btn" type="button" id="winterCopyLink" style="width:100%;margin-top:10px">'+w.copy+'</button></div>';
+ async function openShareCard(){
+  const w=words(),senderName=String((user&&(user.name||[user.profile?.firstName,user.profile?.lastName].filter(Boolean).join(" ")||user.email))||"Do‘stingiz").trim();
+  const greeting="Assalomu alaykum! Sizga ushbu tabriknomani o‘z nomimdan yuboryapman. Yangi yilingiz muborak bo‘lsin! Sizga sihat-salomatlik, xotirjamlik, omad va barcha ezgu niyatlaringiz ro‘yobini tilayman. Hurmat bilan, "+senderName+".";
+  const overlay=document.createElement("div");overlay.className="overlay open";overlay.style.zIndex="110";
+  overlay.innerHTML='<div class="modal"><div class="modal-head"><h2>🎁 Shaxsiy tabriknoma</h2><button class="close" type="button">'+w.close+'</button></div><div class="winter-modal-card"><div class="big-greeting">🎅🏻 🎄 🎁</div><h3>'+w.cardTitle+'</h3><p id="winterPersonalGreeting"></p><strong>ORIF STORE</strong><div style="font-size:12px;color:#61738c;margin-top:5px">www.orif.store</div></div><img id="winterSharePreview" alt="Yangi yil tabriknomasi" style="display:block;width:100%;margin-top:12px;border-radius:14px;border:1px solid #d7e8f4"><div class="winter-share-links"><a id="winterTelegramShare" href="#" target="_blank" rel="noopener">'+w.telegram+'</a><a href="mailto:?subject='+encodeURIComponent(w.shareTitle)+'&body='+encodeURIComponent(greeting+" "+storeUrl)+'">'+w.email+'</a></div><button class="btn" type="button" id="winterDownloadCard" style="width:100%;margin-top:10px">🖼 Tabriknoma rasmini saqlash</button><button class="btn light" type="button" id="winterCopyLink" style="width:100%;margin-top:8px">'+w.copy+'</button></div>';
   document.body.appendChild(overlay);
+  overlay.querySelector("#winterPersonalGreeting").textContent=greeting;
+  overlay.querySelector("#winterTelegramShare").href="https://t.me/share/url?url="+encodeURIComponent(storeUrl)+"&text="+encodeURIComponent(greeting);
   overlay.querySelector(".close").onclick=()=>overlay.remove();
   overlay.addEventListener("click",e=>{if(e.target===overlay)overlay.remove()});
-  overlay.querySelector("#winterCopyLink").onclick=async()=>{try{await navigator.clipboard.writeText(w.shareText+" "+storeUrl);overlay.querySelector("#winterCopyLink").textContent="✓ "+w.copy}catch{overlay.querySelector("#winterCopyLink").textContent=w.copy}};
-  if(navigator.share){const shareButton=document.createElement("button");shareButton.className="btn winter-share";shareButton.type="button";shareButton.style.width="100%";shareButton.style.marginTop="10px";shareButton.textContent=w.share;shareButton.onclick=async()=>{try{await navigator.share({title:w.shareTitle,text:w.shareText,url:storeUrl})}catch(e){if(e.name!=="AbortError"){} }};overlay.querySelector(".modal").appendChild(shareButton)}
+  const canvas=document.createElement("canvas");canvas.width=1200;canvas.height=630;const ctx=canvas.getContext("2d");
+  const bg=ctx.createLinearGradient(0,0,1200,630);bg.addColorStop(0,"#071b43");bg.addColorStop(.58,"#12518d");bg.addColorStop(1,"#1a8aa8");ctx.fillStyle=bg;ctx.fillRect(0,0,1200,630);
+  ctx.fillStyle="#ffffff18";for(let i=0;i<22;i++){ctx.beginPath();ctx.arc((i*173)%1200,(i*97)%630,12+(i%5)*8,0,Math.PI*2);ctx.fill()}
+  ctx.textAlign="center";ctx.fillStyle="#ffe19a";ctx.font="bold 78px Arial";ctx.fillText("🎄  🎁  🎅🏻",600,145);
+  ctx.fillStyle="#ffffff";ctx.font="bold 58px Arial";ctx.fillText("Yangi yilingiz muborak!",600,250);
+  ctx.fillStyle="#dff5ff";ctx.font="30px Arial";
+  const lines=["Sizga sihat-salomatlik, xotirjamlik, omad","va barcha ezgu niyatlaringiz ro‘yobini tilayman."];
+  lines.forEach((line,i)=>ctx.fillText(line,600,325+i*48));
+  ctx.fillStyle="#ffe19a";ctx.font="bold 32px Arial";ctx.fillText("Hurmat bilan, "+senderName,600,455);
+  ctx.fillStyle="#ffffff";ctx.font="bold 34px Arial";ctx.fillText("ORIF STORE",600,545);
+  ctx.fillStyle="#c9e9ff";ctx.font="22px Arial";ctx.fillText("https://www.orif.store/",600,585);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+  let cardFile=null;if(blob&&typeof File!=="undefined")cardFile=new File([blob],"orif-store-yangi-yil-tabrigi.png",{type:"image/png"});
+  const imageUrl=blob?URL.createObjectURL(blob):"";
+  if(imageUrl)overlay.querySelector("#winterSharePreview").src=imageUrl;else overlay.querySelector("#winterSharePreview").hidden=true;
+  overlay.querySelector("#winterDownloadCard").onclick=()=>{if(!imageUrl)return;const a=document.createElement("a");a.href=imageUrl;a.download="orif-store-yangi-yil-tabrigi.png";a.click()};
+  overlay.querySelector("#winterCopyLink").onclick=async()=>{try{await navigator.clipboard.writeText(greeting+" "+storeUrl);overlay.querySelector("#winterCopyLink").textContent="✓ "+w.copy}catch{overlay.querySelector("#winterCopyLink").textContent="Havolani nusxalash imkoni bo‘lmadi"}};
+  if(navigator.share){const shareButton=document.createElement("button");shareButton.className="btn winter-share";shareButton.type="button";shareButton.style.width="100%";shareButton.style.marginTop="10px";shareButton.textContent="📤 Rasm va havolani do‘stga yuborish";shareButton.onclick=async()=>{try{const payload={title:w.shareTitle,text:greeting,url:storeUrl};if(cardFile&&navigator.canShare&&navigator.canShare({files:[cardFile]}))payload.files=[cardFile];await navigator.share(payload)}catch(e){if(e.name!=="AbortError"){} }};overlay.querySelector(".modal").appendChild(shareButton)}
  }
  $w("winterShareBtn").addEventListener("click",()=>{if(new Date()<campaignStart||new Date()>=campaignEnd){$w("winterCampaignNote").textContent=words().notYet;return}openShareCard()});
  $w("winterNotifyBtn").addEventListener("click",async()=>{
