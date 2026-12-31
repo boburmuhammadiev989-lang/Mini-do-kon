@@ -82,6 +82,19 @@ async function startTelegramFlow(action,button){
         modal("authModal",false);
         toast("Telegram orqali kirish muvaffaqiyatli");
         button.disabled=false;
+        if(popup&&!popup.closed)popup.close();
+        return;
+      }
+      if(v.status==="no_account"){
+        $("authMessage").textContent="Bu Telegram hisobida profil topilmadi. Yangi profil yaratish tugmasini bosing.";
+        button.disabled=false;
+        if(popup&&!popup.closed)popup.close();
+        return;
+      }
+      if(v.status==="already_registered"){
+        $("authMessage").textContent="Bu Telegram hisobida profil allaqachon mavjud. Profilni tiklash tugmasini bosing.";
+        button.disabled=false;
+        if(popup&&!popup.closed)popup.close();
         return;
       }
       if(v.status==="otp_sent"){
@@ -105,7 +118,7 @@ async function startTelegramFlow(action,button){
       }
       if(v.status==="collecting")$("authMessage").textContent="Botda so‘ralgan profil ma’lumotlarini kiriting. Saytdagi oynani yopmang.";
     }
-    throw Error("5 daqiqa ichida yakunlanmadi. Botdagi jarayonni tekshirib, qayta urinib ko‘ring.");
+    throw Error("5 daqiqa ichida Telegram tasdig‘i kelmadi. Botda Start bosilganini va bot xabarlariga javob berayotganini tekshiring.");
   }catch(e){
     $("authMessage").textContent=e.message;
     button.disabled=false;
