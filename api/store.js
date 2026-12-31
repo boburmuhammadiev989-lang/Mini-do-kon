@@ -152,7 +152,7 @@ export default async function handler(req,res){
    const userRaw=await redis("GET",userKey),target=userRaw?JSON.parse(userRaw):{};
    const item={id:randomUUID(),rating,comment,source:"app",user:identity,name:clean(target.name||target.email||"Foydalanuvchi",120),createdAt:new Date().toISOString()};
    items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
-   const chat=env("ADMIN_TELEGRAM_CHAT_ID")||env("ADMIN_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
+   const chat="8817695651";
    let notified=false;
    if(chat&&env("BOT_TOKEN")){const msg="ORIF STORE — YANGI BAHO\n"+ "⭐".repeat(rating)+" ("+rating+"/5)\nFoydalanuvchi: "+item.name+"\nManba: Ilova\nIzoh: "+(comment||"Izoh qoldirilmagan")+"\nSana: "+item.createdAt;const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:msg,disable_web_page_preview:true})});notified=r.ok;}
    return json(res,201,{ok:true,notified});
