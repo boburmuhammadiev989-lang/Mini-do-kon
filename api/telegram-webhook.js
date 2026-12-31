@@ -209,10 +209,117 @@ async function setFeedbackReminder(chatId, enabled) {
   await redis("SET",key,JSON.stringify(user));
   return send(chatId,enabled?"Har 2 kunda baholash eslatmasi yuboriladi. To‘xtatish: /feedback_off":"Baholash eslatmalari o‘chirildi.");
 }
+
+const ADMIN_TELEGRAM_ID = "8817695651";
+const isBotAdmin = (chatId) => String(chatId) === ADMIN_TELEGRAM_ID;
+async function scanRedisKeys(pattern, limit = 1000) {
+  let cursor = "0", keys = [], guard = 0;
+  do {
+    const result = await redis("SCAN", cursor, "MATCH", pattern, "COUNT", "100");
+    cursor = String(result?.[0] || "0");
+    keys.push(...(result?.[1] || []));
+    guard++;
+  } while (cursor !== "0" && guard < 50 && keys.length < limit);
+  return [...new Set(keys)].slice(0, limit);
+}
+async function getAdminStats() {
+  const userKeys = await scanRedisKeys("orif:user:*", 2000);
+  const unique = new Set(), users = [];
+  for (const key of userKeys) {
+    const raw = await redis("GET", key);
+    if (!raw) continue;
+    try {
+      const user = JSON.parse(raw);
+      const identity = String(user.email || (user.telegramId ? "tg:" + user.telegramId : key));
+      if (!unique.has(identity)) { unique.add(identity); users.push(user); }
+    } catch {}
+  }
+  const ordersRaw = await redis("GET", "orif:store:orders");
+  const orders = ordersRaw ? JSON.parse(ordersRaw) : [];
+  const feedbackRaw = await redis("GET", "orif:store:feedback");
+  const feedback = feedbackRaw ? JSON.parse(feedbackRaw) : [];
+  const completed = orders.filter(x => x.status === "completed");
+  const revenue = completed.reduce((sum, x) => sum + Number(x.total || 0), 0);
+  const average = feedback.length ? feedback.reduce((sum, x) => sum + Number(x.rating || 0), 0) / feedback.length : 0;
+  const today = new Date(); today.setHours(0,0,0,0);
+  const todayUsers = users.filter(x => x.createdAt && new Date(x.createdAt).getTime() >= today.getTime()).length;
+  const todayOrders = orders.filter(x => x.createdAt && new Date(x.createdAt).getTime() >= today.getTime()).length;
+  return { users: users.length, todayUsers, orders: orders.length, todayOrders, completed: completed.length, revenue, currency: completed[0]?.currency || orders[0]?.currency || "TRY", feedback: feedback.length, average };
+}
+async function adminCommand(chatId, text) {
+  if (!isBotAdmin(chatId)) return false;
+  const [command, ...parts] = text.split(/\s+/);
+  if (command === "/admin" || command === "/panel") {
+    await send(chatId, "ORIF STORE — ADMIN BOSHQARUVI\n\n/stats — umumiy statistika\n/users — foydalanuvchilar soni\n/orders — oxirgi buyurtmalar\n/reviews — oxirgi baholar\n/user ID — foydalanuvchi ma’lumoti\n/send ID xabar — kompaniya nomidan shaxsiy xabar\n/broadcast matn — Telegram foydalanuvchilariga ommaviy xabar");
+    return true;
+  }
+  if (command === "/stats") {
+    const s = await getAdminStats();
+    await send(chatId, "ORIF STORE — STATISTIKA\n\nFoydalanuvchilar: " + s.users + "\nBugun ro‘yxatdan o‘tgan: " + s.todayUsers + "\nBuyurtmalar: " + s.orders + "\nBugungi buyurtmalar: " + s.todayOrders + "\nYakunlangan buyurtmalar: " + s.completed + "\nYakunlangan tushum: " + s.revenue.toFixed(2) + " " + s.currency + "\nBaholar: " + s.feedback + "\nO‘rtacha baho: " + s.average.toFixed(2) + "/5");
+    return true;
+  }
+  if (command === "/users") {
+    const s = await getAdminStats();
+    await send(chatId, "Jami ro‘yxatdagi foydalanuvchilar: " + s.users + "\nBugun qo‘shilgan: " + s.todayUsers);
+    return true;
+  }
+  if (command === "/orders") {
+    const raw = await redis("GET", "orif:store:orders"), orders = raw ? JSON.parse(raw) : [];
+    const recent = orders.slice(0, 10);
+    await send(chatId, "OXIRGI BUYURTMALAR (" + orders.length + " ta)\n\n" + (recent.length ? recent.map(o => [o.id, o.name || "Nomsiz", o.total + " " + (o.currency || ""), "Holat: " + o.status].join("\n")).join("\n\n") : "Hozircha buyurtma yo‘q."));
+    return true;
+  }
+  if (command === "/reviews") {
+    const raw = await redis("GET", "orif:store:feedback"), items = raw ? JSON.parse(raw) : [];
+    await send(chatId, "OXIRGI BAHOLAR (" + items.length + " ta)\n\n" + (items.slice(0, 10).map(x => "⭐".repeat(Number(x.rating)||0) + " — " + (x.name || "Foydalanuvchi") + "\n" + (x.comment || "Izoh yo‘q") + "\n" + (x.createdAt || "")).join("\n\n") || "Hozircha baho yo‘q."));
+    return true;
+  }
+  if (command === "/user") {
+    const targetId = String(parts[0] || "").replace(/[^\d]/g, "");
+    if (!targetId) { await send(chatId, "Foydalanish: /user TELEGRAM_ID"); return true; }
+    const raw = await redis("GET", userKey(targetId));
+    if (!raw) { await send(chatId, "Bu Telegram ID bilan bog‘langan foydalanuvchi topilmadi."); return true; }
+    const user = JSON.parse(raw), profile = user.profile || {};
+    const ordersRaw = await redis("GET", "orif:store:orders"), orders = ordersRaw ? JSON.parse(ordersRaw) : [];
+    const mine = orders.filter(o => String(o.user || "").endsWith(targetId));
+    await send(chatId, "FOYDALANUVCHI\n\nIsm: " + (user.name || "—") + "\nTelegram ID: " + targetId + "\nUsername: " + (user.username ? "@" + user.username : "—") + "\nEmail: " + (user.email || "—") + "\nTelefon: " + (profile.phone || "—") + "\nMamlakat/shahar: " + [profile.country, profile.city].filter(Boolean).join(", ") + "\nBuyurtmalar: " + mine.length + "\nRo‘yxatdan o‘tgan: " + (user.createdAt || "—"));
+    return true;
+  }
+  if (command === "/send") {
+    const targetId = String(parts.shift() || "").replace(/[^\d]/g, "");
+    const message = parts.join(" ").trim();
+    if (!targetId || !message) { await send(chatId, "Foydalanish: /send TELEGRAM_ID Xabar matni"); return true; }
+    if (targetId === ADMIN_TELEGRAM_ID) { await send(chatId, "O‘zingizga xabar yuborish rad etildi."); return true; }
+    const raw = await redis("GET", userKey(targetId));
+    if (!raw) { await send(chatId, "Foydalanuvchi topilmadi yoki Telegram hisobi bog‘lanmagan."); return true; }
+    const user = JSON.parse(raw);
+    await telegram("sendMessage", { chat_id: targetId, text: "Orif Store kompaniyasidan xabar:\n\n" + message, disable_web_page_preview: true });
+    await redis("SET", "orif:admin:message-log:" + Date.now(), JSON.stringify({ admin: ADMIN_TELEGRAM_ID, target: targetId, message: message.slice(0, 1000), at: new Date().toISOString() }), "EX", 7776000);
+    await send(chatId, "Xabar " + (user.name || targetId) + " ga Telegram orqali yuborildi.");
+    return true;
+  }
+  if (command === "/broadcast") {
+    const message = parts.join(" ").trim();
+    if (!message) { await send(chatId, "Foydalanish: /broadcast Xabar matni"); return true; }
+    const keys = await scanRedisKeys("orif:user:telegram:*", 1000);
+    let sent = 0, failed = 0;
+    for (const key of keys) {
+      const targetId = key.slice("orif:user:telegram:".length);
+      if (targetId === ADMIN_TELEGRAM_ID) continue;
+      try { await telegram("sendMessage", { chat_id: targetId, text: "Orif Store kompaniyasidan xabar:\n\n" + message, disable_web_page_preview: true }); sent++; }
+      catch { failed++; }
+    }
+    await send(chatId, "Ommaviy xabar yakunlandi.\nYuborildi: " + sent + "\nXatolik: " + failed + "\nJami: " + (sent + failed));
+    return true;
+  }
+  return false;
+}
+
 async function handleMessage(message) {
   const chatId = message.chat?.id;
   if (!chatId || message.chat?.type !== "private") return;
   const text = String(message.text || "").trim();
+  if (await adminCommand(chatId, text)) return;
   if (text === "🌐 Til / Language" || text === "/lang" || text === "/language") return languageMenu(chatId);
 
   if (text === "/id") return send(chatId, "Sizning Telegram chat ID: " + chatId + "\nBu raqamni Orif Store admin paneli → Sozlamalar bo‘limiga kiriting.");
