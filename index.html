@@ -382,7 +382,7 @@ async function loadProfileOrders(){try{const d=await api("orders");$("profileOrd
 document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{if(b.dataset.page==="cart"){showCart();return}showPage(b.dataset.page)});$("profileAction").onclick=()=>user?openUser():modal("authModal");
 document.querySelectorAll("[data-scroll-about]").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();showPage("home");setTimeout(()=>$("about").scrollIntoView({behavior:"smooth",block:"start"}),40)}));
 function boot(){applyLang();const params=new URLSearchParams(location.search);if(params.get("openAuth")==="1"){modal("authModal");history.replaceState({},"",location.pathname+location.hash)}if(params.get("auth")==="success"){history.replaceState({},"","/");toast("Google orqali kirish muvaffaqiyatli")}if(params.has("auth_error")){modal("authModal");$("authMessage").textContent="Google orqali tasdiqlash yakunlanmadi. Hisobingizga kirishni qayta urinib ko‘ring yoki ro‘yxatdan o‘tish sahifasidan foydalaning.";history.replaceState({},"",location.pathname+location.hash)}loadProducts();loadPaymentCapabilities();}
-if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js?v=quickstart-5").catch(()=>{}));}
+if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js?v=quickstart-6").catch(()=>{}));}
 requestAnimationFrame(()=>requestAnimationFrame(()=>$("splash").classList.add("done")));boot();loadUser().catch(()=>{}).finally(()=>showFollowOnce());
 
 /* Seasonal layer: isolated from authentication and store checkout logic. */
