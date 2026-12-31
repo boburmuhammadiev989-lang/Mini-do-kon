@@ -197,7 +197,7 @@ async function saveBotFeedback(chatId, rating, comment) {
   const userRaw=await redis("GET",userKey(chatId));let user={};try{user=userRaw?JSON.parse(userRaw):{}}catch{}
   const item={id:sha(String(chatId)+Date.now()+String(Math.random())).slice(0,24),rating,comment:String(comment||"").slice(0,1200),source:"telegram",user:"telegram:"+chatId,name:String(user.name||user.username||"Telegram foydalanuvchi").slice(0,120),telegramId:String(chatId),createdAt:new Date().toISOString()};
   items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
-  const admin=env("ADMIN_TELEGRAM_CHAT_ID")||env("ADMIN_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
+  const admin=ADMIN_TELEGRAM_ID;await redis("SET","orif:store:admin_chat_id",ADMIN_TELEGRAM_ID);
   if(admin)await telegram("sendMessage",{chat_id:admin,text:"ORIF STORE — YANGI BAHO\n"+"⭐".repeat(rating)+" ("+rating+"/5)\nFoydalanuvchi: "+item.name+"\nTelegram ID: "+chatId+"\nManba: Telegram bot\nIzoh: "+(item.comment||"Izoh qoldirilmagan")+"\nSana: "+item.createdAt,disable_web_page_preview:true});
   return item;
 }
@@ -250,7 +250,13 @@ async function adminCommand(chatId, text) {
   if (!isBotAdmin(chatId)) return false;
   const [command, ...parts] = text.split(/\s+/);
   if (command === "/admin" || command === "/panel") {
-    await send(chatId, "ORIF STORE — ADMIN BOSHQARUVI\n\n/stats — umumiy statistika\n/users — foydalanuvchilar soni\n/orders — oxirgi buyurtmalar\n/reviews — oxirgi baholar\n/user ID — foydalanuvchi ma’lumoti\n/send ID xabar — kompaniya nomidan shaxsiy xabar\n/broadcast matn — Telegram foydalanuvchilariga ommaviy xabar");
+    await redis("SET", "orif:store:admin_chat_id", ADMIN_TELEGRAM_ID);
+    await send(chatId, "🛡 ORIF STORE — ADMIN PANEL\nKerakli bo‘limni tanlang:", { reply_markup: { inline_keyboard: [
+      [{text:"📊 Statistika",callback_data:"admin:stats"},{text:"👥 Foydalanuvchilar",callback_data:"admin:users"}],
+      [{text:"📦 Buyurtmalar",callback_data:"admin:orders"},{text:"⭐ Baholar va izohlar",callback_data:"admin:reviews"}],
+      [{text:"🔎 ID orqali topish",callback_data:"admin:user"},{text:"✉️ Shaxsiy xabar",callback_data:"admin:send"}],
+      [{text:"📣 Ommaviy xabar",callback_data:"admin:broadcast"},{text:"🔄 Yangilash",callback_data:"admin:home"}]
+    ] } });
     return true;
   }
   if (command === "/stats") {
@@ -329,6 +335,25 @@ async function handleMessage(message) {
     return begin(chatId, token);
   }
   const state = await getState(chatId);
+  if (isBotAdmin(chatId) && state?.step === "admin_user_lookup") {
+    const id = text.replace(/[^\d]/g,"");
+    await redis("DEL",chatKey(chatId));
+    return adminCommand(chatId,"/user "+id);
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_send_id") {
+    const id = text.replace(/[^\d]/g,"");
+    if (!id) return send(chatId,"ID raqamini faqat raqamlar bilan yuboring.");
+    await putState(chatId,{step:"admin_send_message",targetId:id});
+    return send(chatId,"📝 Yuboriladigan xabar matnini yozing.");
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_send_message") {
+    await redis("DEL",chatKey(chatId));
+    return adminCommand(chatId,"/send "+state.targetId+" "+text);
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_broadcast") {
+    await redis("DEL",chatKey(chatId));
+    return adminCommand(chatId,"/broadcast "+text);
+  }
   if(text==="/feedback_off")return setFeedbackReminder(chatId,false);
   if(text==="/feedback_on")return setFeedbackReminder(chatId,true);
   if((!state||state.step==="complete")&&(text==="/feedback"||text==="⭐ Baholash")){
@@ -405,6 +430,19 @@ async function handleCallback(query) {
   const data = String(query.data || "");
   await telegram("answerCallbackQuery", { callback_query_id: query.id });
   if (!chatId) return;
+  if (data.startsWith("admin:")) {
+    if (!isBotAdmin(chatId)) return;
+    await redis("SET", "orif:store:admin_chat_id", ADMIN_TELEGRAM_ID);
+    const action = data.slice(6);
+    if (action === "home") return adminCommand(chatId, "/admin");
+    if (action === "stats") return adminCommand(chatId, "/stats");
+    if (action === "users") return adminCommand(chatId, "/users");
+    if (action === "orders") return adminCommand(chatId, "/orders");
+    if (action === "reviews") return adminCommand(chatId, "/reviews");
+    if (action === "user") { await putState(chatId,{step:"admin_user_lookup"}); return send(chatId,"🔎 Foydalanuvchining Telegram ID raqamini yuboring."); }
+    if (action === "send") { await putState(chatId,{step:"admin_send_id"}); return send(chatId,"✉️ Xabar yuboriladigan foydalanuvchining Telegram ID raqamini yuboring."); }
+    if (action === "broadcast") { await putState(chatId,{step:"admin_broadcast"}); return send(chatId,"📣 Barcha bot foydalanuvchilariga yuboriladigan xabar matnini yuboring."); }
+  }
   if (data.startsWith("lang:")) {
     const selected = data.slice(5);
     if (!Object.prototype.hasOwnProperty.call(languageNames, selected)) return;
