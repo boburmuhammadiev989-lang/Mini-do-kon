@@ -67,6 +67,45 @@ async function getState(chatId) {
 async function putState(chatId, state) {
   await redis("SET", chatKey(chatId), JSON.stringify(state), "EX", 3600);
 }
+async function showProfileOptions(chatId) {
+  return send(chatId, "👤 ORIF STORE PROFILI\n\nBu Telegram hisobiga bog‘langan profil topilmadi. Quyidagilardan birini tanlang:", {reply_markup:{inline_keyboard:[
+    [{text:"🔵 Google orqali kirish",url:site()+"/?openAuth=1"}],
+    [{text:"♻️ Telegram profilini tiklash",callback_data:"profile:restore"}],
+    [{text:"📝 Telegramda profil yaratish",callback_data:"profile:create"}],
+    [{text:"🛍 Do‘konni ochish",web_app:{url:site()}}]
+  ]}});
+}
+async function showProfileDashboard(chatId,user) {
+  const profile=user.profile||{},raw=await redis("GET","orif:store:orders"),all=raw?JSON.parse(raw):[];
+  const orders=all.filter(o=>o.user==="telegram:"+String(chatId)||(user.email&&o.user===user.email));
+  const completed=orders.filter(o=>o.status==="completed"),spent=completed.reduce((s,o)=>s+Number(o.total||0),0);
+  const currency=completed[0]?.currency||orders[0]?.currency||"TRY",last=orders[0];
+  const labels={new:"Yangi",confirmed:"Tasdiqlangan",shipped:"Yo‘lda",completed:"Yakunlangan",cancelled:"Bekor qilingan"};
+  const name=user.name||[profile.firstName,profile.lastName].filter(Boolean).join(" ")||"Foydalanuvchi";
+  const address=[profile.country,profile.city,profile.address].filter(Boolean).join(", ")||"Kiritilmagan";
+  const message="👤 SHAXSIY PROFIL\n\nIsm: "+name+"\nTelefon: "+(profile.phone||"Kiritilmagan")+"\nManzil: "+address+"\nTelegram ID: "+chatId+
+    "\n\n📊 STATISTIKA\nBuyurtmalar: "+orders.length+"\nYakunlangan: "+completed.length+"\nXaridlar jami: "+spent.toFixed(2)+" "+currency+
+    "\nOxirgi buyurtma: "+(last?last.id+" · "+(labels[last.status]||last.status):"Hozircha yo‘q")+"\n\nKerakli bo‘limni tanlang:";
+  return send(chatId,message,{reply_markup:{inline_keyboard:[
+    [{text:"📦 Buyurtmalarim",callback_data:"profile:orders"},{text:"🛍 Do‘kon",web_app:{url:site()}}],
+    [{text:"✉️ Adminga yozish / Support",callback_data:"support:message"}],
+    [{text:"⭐ Baholash",callback_data:"profile:feedback"},{text:"🔄 Yangilash",callback_data:"profile:home"}],
+    [{text:"🌐 Til / Language",callback_data:"profile:language"}]
+  ]}});
+}
+async function showUserOrders(chatId,user) {
+  const raw=await redis("GET","orif:store:orders"),all=raw?JSON.parse(raw):[];
+  const orders=all.filter(o=>o.user==="telegram:"+String(chatId)||(user.email&&o.user===user.email)).slice(0,8);
+  const labels={new:"Yangi",confirmed:"Tasdiqlangan",shipped:"Yo‘lda",completed:"Yakunlangan",cancelled:"Bekor qilingan"};
+  if(!orders.length)return send(chatId,"Hozircha buyurtmalaringiz yo‘q.",{reply_markup:{inline_keyboard:[[{text:"👤 Profilim",callback_data:"profile:home"},{text:"🛍 Do‘kon",web_app:{url:site()}}]]}});
+  const lines=orders.map(o=>"• "+o.id+" — "+(labels[o.status]||o.status)+" — "+Number(o.total||0).toFixed(2)+" "+(o.currency||"TRY")+"\n  "+new Date(o.createdAt).toLocaleDateString("uz-UZ")).join("\n");
+  return send(chatId,"📦 BUYURTMALARIM\n\n"+lines,{reply_markup:{inline_keyboard:[[{text:"👤 Profilim",callback_data:"profile:home"},{text:"✉️ Support",callback_data:"support:message"}]]}});
+}
+async function showHome(chatId) {
+  const raw=await redis("GET",userKey(chatId));
+  if(!raw)return showProfileOptions(chatId);
+  try{return showProfileDashboard(chatId,JSON.parse(raw))}catch{return showProfileOptions(chatId)}
+}
 async function updateOnboarding(token, patch) {
   const raw = await redis("GET", onboardKey(token));
   if (!raw) return;
@@ -303,9 +342,20 @@ async function handleMessage(message) {
   if (text.startsWith("/start")) {
     const token = text.split(/\s+/)[1] || "";
     if(message.from?.username)await redis("SET","orif:tg:username:"+chatId,String(message.from.username),"EX",31536000);
-    return begin(chatId, token);
+    if(token)return begin(chatId,token);
+    return showHome(chatId);
   }
+  if(text==="/profile"||text==="👤 Profilim"||text==="Profilim")return showHome(chatId);
+  if(text==="/support"||text==="✉️ Support"){await putState(chatId,{step:"support_message"});return send(chatId,"Adminga yubormoqchi bo‘lgan xabaringizni yozing. Bekor qilish uchun /profile yozing.");}
   const state = await getState(chatId);
+  if(state?.step==="support_message"){
+    if(!text||text.length<2||text.length>3000)return send(chatId,"Xabar 2–3000 belgi oralig‘ida bo‘lishi kerak. Qayta yuboring.");
+    const rawUser=await redis("GET",userKey(chatId));let customer={};try{customer=rawUser?JSON.parse(rawUser):{}}catch{}
+    const username=message.from?.username?"@"+message.from.username:"username yo‘q";
+    await telegram("sendMessage",{chat_id:ADMIN_TELEGRAM_ID,text:"📩 ORIF STORE SUPPORT XABARI\n\nFoydalanuvchi: "+(customer.name||message.from?.first_name||"Noma’lum")+"\nTelegram: "+username+"\nID: "+chatId+"\n\n"+text+"\n\nJavob berish: /send "+chatId});
+    await redis("DEL",chatKey(chatId));
+    return send(chatId,"Xabaringiz adminga yuborildi. Javob Telegram orqali keladi.",{reply_markup:{inline_keyboard:[[{text:"👤 Profilim",callback_data:"profile:home"}]]}});
+  }
   if (isBotAdmin(chatId) && state?.step === "admin_user_lookup") {
     const id = text.replace(/[^\d]/g,"");
     await redis("DEL",chatKey(chatId));
@@ -372,10 +422,8 @@ async function handleMessage(message) {
     await redis("DEL",chatKey(chatId));
     return send(chatId,"Bahoyingiz uchun rahmat! Fikringiz Orif Store jamoasiga yuborildi.");
   }
-  if (!state) {
-    return send(chatId, "Orif Store botiga xush kelibsiz! Tilni o‘zgartirish uchun 🌐 Til / Language tugmasini bosing. Do‘konga kirish: " + site() + "\nBaholash uchun ⭐ Baholash tugmasini bosing yoki /feedback yozing.", { reply_markup: keyboard([[{text:"🛍 Do‘konni ochish",web_app:{url:site()}}],[{text:"⭐ Baholash"}]]) });
-  }
-  if (state.step === "complete") return send(chatId, "Tasdiqlash kodi yuborilgan. Kodni Orif Store saytiga kiriting.");
+  if (!state) return showHome(chatId);
+  if (state.step === "complete") return showHome(chatId);
   const profile = state.profile || {};
   if (state.step === "firstName") {
     if (text.length < 2 || text.length > 80) return send(chatId, "Ism kamida 2 ta, ko‘pi bilan 80 ta belgidan iborat bo‘lsin. Qayta kiriting:");
@@ -481,6 +529,26 @@ async function handleCallback(query) {
     await putState(chatId,{step:"feedback_comment",feedbackRating:rating});
     return send(chatId,"Siz "+rating+"/5 yulduz tanladingiz. Qisqa izoh yozing yoki izohsiz yuborish uchun skip deb yozing.");
   }
+  if(data.startsWith("profile:")){
+    const action=data.slice(8),raw=await redis("GET",userKey(chatId));let user=null;try{user=raw?JSON.parse(raw):null}catch{}
+    if(action==="home")return user?showProfileDashboard(chatId,user):showProfileOptions(chatId);
+    if(action==="restore"){
+      if(user)return showProfileDashboard(chatId,user);
+      return send(chatId,"Bu Telegram hisobiga bog‘langan profil topilmadi. Agar profilingiz Google orqali yaratilgan bo‘lsa, Google orqali kiring. Telegram profilini yaratish uchun quyidagi tugmani bosing.",{reply_markup:{inline_keyboard:[
+        [{text:"🔵 Google orqali kirish",url:site()+"/?openAuth=1"}],
+        [{text:"📝 Telegramda profil yaratish",callback_data:"profile:create"}]
+      ]}});
+    }
+    if(action==="create"){
+      if(user)return send(chatId,"Bu Telegram hisobida profil allaqachon mavjud. Yangi profil yaratilmadi.",{reply_markup:{inline_keyboard:[[{text:"👤 Mening profilim",callback_data:"profile:home"}]]}});
+      await putState(chatId,{step:"firstName",profile:{},consent:{privacy:false,terms:false},chatId:String(chatId),username:String(await redis("GET","orif:tg:username:"+chatId)||"")});
+      return send(chatId,"Orif Store — yangi profil yaratish.\n\n1/7. Ismingizni kiriting:",{reply_markup:keyboard([])});
+    }
+    if(action==="orders")return user?showUserOrders(chatId,user):showProfileOptions(chatId);
+    if(action==="feedback")return send(chatId,"Orif Store xizmatini 1 dan 5 gacha baholang:",{reply_markup:{inline_keyboard:[[{text:"⭐",callback_data:"feedback:rating:1"},{text:"⭐⭐",callback_data:"feedback:rating:2"},{text:"⭐⭐⭐",callback_data:"feedback:rating:3"},{text:"⭐⭐⭐⭐",callback_data:"feedback:rating:4"},{text:"⭐⭐⭐⭐⭐",callback_data:"feedback:rating:5"}]]}});
+    if(action==="language")return languageMenu(chatId);
+  }
+  if(data==="support:message"){await putState(chatId,{step:"support_message"});return send(chatId,"Adminga yubormoqchi bo‘lgan xabaringizni yozing. Bekor qilish uchun /profile yozing.");}
   if (!data.startsWith("consent:")) return;
   const state = await getState(chatId);
   if (!state || state.step !== "consent") return send(chatId, "Ro‘yxatdan o‘tish sessiyasi topilmadi. Saytdan qayta boshlang.");
