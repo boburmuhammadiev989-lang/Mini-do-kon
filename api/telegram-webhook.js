@@ -178,17 +178,47 @@ async function finishProfile(chatId, state) {
   await putState(chatId, { ...state, step: "complete" });
   await send(chatId, "Profilingiz saqlandi.\n\nOrif Store saytiga kiriting:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", { reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] } });
 }
+async function saveBotFeedback(chatId, rating, comment) {
+  const key="orif:store:feedback",raw=await redis("GET",key),items=raw?JSON.parse(raw):[];
+  const userRaw=await redis("GET",userKey(chatId));let user={};try{user=userRaw?JSON.parse(userRaw):{}}catch{}
+  const item={id:sha(String(chatId)+Date.now()+String(Math.random())).slice(0,24),rating,comment:String(comment||"").slice(0,1200),source:"telegram",user:"telegram:"+chatId,name:String(user.name||user.username||"Telegram foydalanuvchi").slice(0,120),telegramId:String(chatId),createdAt:new Date().toISOString()};
+  items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
+  const admin=env("ADMIN_TELEGRAM_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
+  if(admin)await telegram("sendMessage",{chat_id:admin,text:"ORIF STORE — YANGI BAHO\\n"+"⭐".repeat(rating)+" ("+rating+"/5)\\nFoydalanuvchi: "+item.name+"\\nTelegram ID: "+chatId+"\\nManba: Telegram bot\\nIzoh: "+(item.comment||"Izoh qoldirilmagan")+"\\nSana: "+item.createdAt,disable_web_page_preview:true});
+  return item;
+}
+async function setFeedbackReminder(chatId, enabled) {
+  const key=userKey(chatId),raw=await redis("GET",key);
+  if(!raw)return send(chatId,"Avtomatik baholash eslatmasini yoqish uchun avval Telegram bot orqali Orif Store hisobingizga kiring.");
+  const user=JSON.parse(raw);user.profile=user.profile||{};user.profile.feedbackReminders=enabled;
+  if(!enabled)delete user.profile.lastFeedbackReminderAt;
+  await redis("SET",key,JSON.stringify(user));
+  return send(chatId,enabled?"Har 2 kunda baholash eslatmasi yuboriladi. To‘xtatish: /feedback_off":"Baholash eslatmalari o‘chirildi.");
+}
 async function handleMessage(message) {
   const chatId = message.chat?.id;
   if (!chatId || message.chat?.type !== "private") return;
   const text = String(message.text || "").trim();
   if (text === "🌐 Til / Language" || text === "/lang" || text === "/language") return languageMenu(chatId);
+  if (text === "/feedback_off") return setFeedbackReminder(chatId,false);
+  if (text === "/feedback_on") return setFeedbackReminder(chatId,true);
+  if (text === "/feedback" || text === "⭐ Baholash") {
+    await putState(chatId,{step:"feedback_rating",feedbackRating:0});
+    return send(chatId,"Orif Store xizmatini 1 dan 5 gacha baholang:",{reply_markup:{inline_keyboard:[[{text:"⭐",callback_data:"feedback:rating:1"},{text:"⭐⭐",callback_data:"feedback:rating:2"},{text:"⭐⭐⭐",callback_data:"feedback:rating:3"},{text:"⭐⭐⭐⭐",callback_data:"feedback:rating:4"},{text:"⭐⭐⭐⭐⭐",callback_data:"feedback:rating:5"}],[{text:"🔔 Har 2 kunda eslatma",callback_data:"feedback:reminders:on"},{text:"🔕 Eslatmani o‘chirish",callback_data:"feedback:reminders:off"}]]}});
+  }
+
   if (text === "/id") return send(chatId, "Sizning Telegram chat ID: " + chatId + "\nBu raqamni Orif Store admin paneli → Sozlamalar bo‘limiga kiriting.");
   if (text.startsWith("/start")) {
     const token = text.split(/\s+/)[1] || "";
     return begin(chatId, token);
   }
   const state = await getState(chatId);
+  if(state?.step==="feedback_comment"){
+    if(text.length>1200)return send(chatId,"Izoh 1200 belgidan oshmasin. Qayta yuboring.");
+    await saveBotFeedback(chatId,Number(state.feedbackRating),text.toLowerCase()==="skip"||text.toLowerCase()==="o‘tkazib yuborish"?"":text);
+    await redis("DEL",chatKey(chatId));
+    return send(chatId,"Bahoyingiz uchun rahmat! Fikringiz Orif Store jamoasiga yuborildi.");
+  }
   if (!state) {
     return send(chatId, "Orif Store botiga xush kelibsiz! Tilni o‘zgartirish uchun 🌐 Til / Language tugmasini bosing. Do‘konga kirish: " + site(), { reply_markup: keyboard([[{text:"🛍 Do‘konni ochish",web_app:{url:site()}}]]) });
   }
@@ -258,6 +288,14 @@ async function handleCallback(query) {
     if (!Object.prototype.hasOwnProperty.call(languageNames, selected)) return;
     await redis("SET", "orif:tg:lang:" + chatId, selected, "EX", 31536000);
     return send(chatId, "Til tanlandi: " + languageNames[selected] + ". O‘zgartirish uchun 🌐 Til / Language tugmasini bosing.");
+  }
+  if(data.startsWith("feedback:reminders:")){
+    const enabled=data.endsWith(":on");return setFeedbackReminder(chatId,enabled);
+  }
+  if(data.startsWith("feedback:rating:")){
+    const rating=Number(data.split(":")[2]);if(!Number.isInteger(rating)||rating<1||rating>5)return;
+    await putState(chatId,{step:"feedback_comment",feedbackRating:rating});
+    return send(chatId,"Siz "+rating+"/5 yulduz tanladingiz. Qisqa izoh yozing yoki izohsiz yuborish uchun skip deb yozing.");
   }
   if (!data.startsWith("consent:")) return;
   const state = await getState(chatId);
