@@ -184,7 +184,7 @@ async function saveBotFeedback(chatId, rating, comment) {
   const item={id:sha(String(chatId)+Date.now()+String(Math.random())).slice(0,24),rating,comment:String(comment||"").slice(0,1200),source:"telegram",user:"telegram:"+chatId,name:String(user.name||user.username||"Telegram foydalanuvchi").slice(0,120),telegramId:String(chatId),createdAt:new Date().toISOString()};
   items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
   const admin=env("ADMIN_TELEGRAM_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
-  if(admin)await telegram("sendMessage",{chat_id:admin,text:"ORIF STORE — YANGI BAHO\\n"+"⭐".repeat(rating)+" ("+rating+"/5)\\nFoydalanuvchi: "+item.name+"\\nTelegram ID: "+chatId+"\\nManba: Telegram bot\\nIzoh: "+(item.comment||"Izoh qoldirilmagan")+"\\nSana: "+item.createdAt,disable_web_page_preview:true});
+  if(admin)await telegram("sendMessage",{chat_id:admin,text:"ORIF STORE — YANGI BAHO\n"+"⭐".repeat(rating)+" ("+rating+"/5)\nFoydalanuvchi: "+item.name+"\nTelegram ID: "+chatId+"\nManba: Telegram bot\nIzoh: "+(item.comment||"Izoh qoldirilmagan")+"\nSana: "+item.createdAt,disable_web_page_preview:true});
   return item;
 }
 async function setFeedbackReminder(chatId, enabled) {
