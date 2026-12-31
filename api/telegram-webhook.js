@@ -291,31 +291,8 @@ async function adminCommand(chatId, text) {
     await send(chatId, "FOYDALANUVCHI\n\nIsm: " + (user.name || "—") + "\nTelegram ID: " + targetId + "\nUsername: " + (user.username ? "@" + user.username : "—") + "\nEmail: " + (user.email || "—") + "\nTelefon: " + (profile.phone || "—") + "\nMamlakat/shahar: " + [profile.country, profile.city].filter(Boolean).join(", ") + "\nBuyurtmalar: " + mine.length + "\nRo‘yxatdan o‘tgan: " + (user.createdAt || "—"));
     return true;
   }
-  if (command === "/send") {
-    const targetId = String(parts.shift() || "").replace(/[^\d]/g, "");
-    const message = parts.join(" ").trim();
-    if (!targetId || !message) { await send(chatId, "Foydalanish: /send TELEGRAM_ID Xabar matni"); return true; }
-    if (targetId === ADMIN_TELEGRAM_ID) { await send(chatId, "O‘zingizga xabar yuborish rad etildi."); return true; }
-    const raw = await redis("GET", userKey(targetId));
-    if (!raw) { await send(chatId, "Foydalanuvchi topilmadi yoki Telegram hisobi bog‘lanmagan."); return true; }
-    const user = JSON.parse(raw);
-    await telegram("sendMessage", { chat_id: targetId, text: "Orif Store kompaniyasidan xabar:\n\n" + message, disable_web_page_preview: true });
-    await redis("SET", "orif:admin:message-log:" + Date.now(), JSON.stringify({ admin: ADMIN_TELEGRAM_ID, target: targetId, message: message.slice(0, 1000), at: new Date().toISOString() }), "EX", 7776000);
-    await send(chatId, "Xabar " + (user.name || targetId) + " ga Telegram orqali yuborildi.");
-    return true;
-  }
-  if (command === "/broadcast") {
-    const message = parts.join(" ").trim();
-    if (!message) { await send(chatId, "Foydalanish: /broadcast Xabar matni"); return true; }
-    const keys = await scanRedisKeys("orif:user:telegram:*", 1000);
-    let sent = 0, failed = 0;
-    for (const key of keys) {
-      const targetId = key.slice("orif:user:telegram:".length);
-      if (targetId === ADMIN_TELEGRAM_ID) continue;
-      try { await telegram("sendMessage", { chat_id: targetId, text: "Orif Store kompaniyasidan xabar:\n\n" + message, disable_web_page_preview: true }); sent++; }
-      catch { failed++; }
-    }
-    await send(chatId, "Ommaviy xabar yakunlandi.\nYuborildi: " + sent + "\nXatolik: " + failed + "\nJami: " + (sent + failed));
+  if (command === "/send" || command === "/broadcast") {
+    await send(chatId, "Xabar yaratish uchun admin paneldagi tugmalardan foydalaning. Yuborish faqat yakuniy tasdiq tugmasidan keyin amalga oshadi.");
     return true;
   }
   return false;
@@ -343,16 +320,40 @@ async function handleMessage(message) {
   if (isBotAdmin(chatId) && state?.step === "admin_send_id") {
     const id = text.replace(/[^\d]/g,"");
     if (!id) return send(chatId,"ID raqamini faqat raqamlar bilan yuboring.");
-    await putState(chatId,{step:"admin_send_message",targetId:id});
-    return send(chatId,"📝 Yuboriladigan xabar matnini yozing.");
-  }
-  if (isBotAdmin(chatId) && state?.step === "admin_send_message") {
-    await redis("DEL",chatKey(chatId));
-    return adminCommand(chatId,"/send "+state.targetId+" "+text);
+    if (id === ADMIN_TELEGRAM_ID || !await redis("GET",userKey(id))) return send(chatId,"Foydalanuvchi topilmadi yoki o‘z ID raqamingiz kiritildi. Boshqa ID yuboring.");
+    await putState(chatId,{step:"admin_compose_media",target:"single",targetId:id,media:null});
+    return send(chatId,"1/3 — Rasm yoki video yuboring. Media bo‘lmasa «O‘tkazib yuborish»ni bosing.",{reply_markup:{inline_keyboard:[[{text:"⏭ O‘tkazib yuborish",callback_data:"admin:skip-media"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
   }
   if (isBotAdmin(chatId) && state?.step === "admin_broadcast") {
-    await redis("DEL",chatKey(chatId));
-    return adminCommand(chatId,"/broadcast "+text);
+    await putState(chatId,{step:"admin_compose_media",target:"broadcast",media:null});
+    return send(chatId,"1/3 — Ommaviy e’lon uchun rasm yoki video yuboring. Media bo‘lmasa «O‘tkazib yuborish»ni bosing.",{reply_markup:{inline_keyboard:[[{text:"⏭ O‘tkazib yuborish",callback_data:"admin:skip-media"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_compose_media") {
+    let media=null;
+    if(message.photo?.length)media={type:"photo",fileId:message.photo[message.photo.length-1].file_id};
+    else if(message.video?.file_id)media={type:"video",fileId:message.video.file_id};
+    else if(text.toLowerCase()!=="o‘tkazib yuborish"&&text.toLowerCase()!=="otkazib yuborish")return send(chatId,"Rasm yoki video yuboring, yoki «O‘tkazib yuborish» tugmasini bosing.");
+    state.media=media;state.step="admin_compose_text";await putState(chatId,state);
+    return send(chatId,"2/3 — Xabar matnini yozing. Matn rasm/video ostida ko‘rinadi.",{reply_markup:{inline_keyboard:[[{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_compose_text") {
+    if(!text||text.length>900)return send(chatId,"Matn bo‘sh bo‘lmasin va 900 belgidan oshmasin (Telegram media caption limiti).");
+    state.message=text;state.step="admin_compose_button";await putState(chatId,state);
+    return send(chatId,"3/3 — Tugma uchun «Tugma nomi | https://havola» formatida yuboring. Tugma kerak bo‘lmasa «O‘tkazib yuborish»ni bosing.",{reply_markup:{inline_keyboard:[[{text:"⏭ Tugmasiz davom etish",callback_data:"admin:skip-button"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_compose_button") {
+    let button=null;
+    if(text.toLowerCase()!=="o‘tkazib yuborish"&&text.toLowerCase()!=="otkazib yuborish"){
+      const bits=text.split("|").map(x=>x.trim()),url=bits[1]||"";
+      if(bits.length<2||!/^https:\/\//i.test(url))return send(chatId,"Format: Tugma nomi | https://example.com");
+      button={text:bits[0].slice(0,50)||"Batafsil",url};
+    }
+    state.button=button;state.step="admin_compose_confirm";await putState(chatId,state);
+    const markup={inline_keyboard:[...(button?[[{text:button.text,url:button.url}]]:[]),[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};
+    const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";
+    if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});
+    if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});
+    return send(chatId,preview,{reply_markup:markup});
   }
   if(text==="/feedback_off")return setFeedbackReminder(chatId,false);
   if(text==="/feedback_on")return setFeedbackReminder(chatId,true);
@@ -434,6 +435,23 @@ async function handleCallback(query) {
     if (!isBotAdmin(chatId)) return;
     await redis("SET", "orif:store:admin_chat_id", ADMIN_TELEGRAM_ID);
     const action = data.slice(6);
+    if(action==="skip-media"||action==="skip-button"){
+      const state=await getState(chatId);
+      if(!state)return send(chatId,"Xabar yaratish sessiyasi topilmadi.");
+      if(action==="skip-media"&&state.step==="admin_compose_media"){state.media=null;state.step="admin_compose_text";await putState(chatId,state);return send(chatId,"2/3 — Xabar matnini yozing.",{reply_markup:{inline_keyboard:[[{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}})}
+      if(action==="skip-button"&&state.step==="admin_compose_button"){state.button=null;state.step="admin_compose_confirm";await putState(chatId,state);const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";const markup={inline_keyboard:[[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});return send(chatId,preview,{reply_markup:markup})}
+    }
+    if(action==="cancel-compose"){await redis("DEL",chatKey(chatId));return send(chatId,"Xabar yaratish bekor qilindi. Hech kimga xabar yuborilmadi.")}
+    if(action==="confirm-send"){
+      const state=await getState(chatId);
+      if(!state||state.step!=="admin_compose_confirm")return send(chatId,"Tasdiqlash uchun tayyor xabar topilmadi.");
+      await redis("DEL",chatKey(chatId));
+      const targets=state.target==="broadcast"?(await scanRedisKeys("orif:user:telegram:*",1000)).map(k=>k.slice("orif:user:telegram:".length)).filter(id=>id!==ADMIN_TELEGRAM_ID):[state.targetId];
+      let sent=0,failed=0;
+      for(const targetId of targets){try{if(state.media?.type==="photo")await telegram("sendPhoto",{chat_id:targetId,photo:state.media.fileId,caption:state.message,reply_markup:state.button?{inline_keyboard:[[{text:state.button.text,url:state.button.url}]]}:undefined});else if(state.media?.type==="video")await telegram("sendVideo",{chat_id:targetId,video:state.media.fileId,caption:state.message,reply_markup:state.button?{inline_keyboard:[[{text:state.button.text,url:state.button.url}]]}:undefined});else await telegram("sendMessage",{chat_id:targetId,text:state.message,disable_web_page_preview:true,reply_markup:state.button?{inline_keyboard:[[{text:state.button.text,url:state.button.url}]]}:undefined});sent++}catch{failed++}}
+      if(state.target==="broadcast"){const raw=await redis("GET","orif:store:news"),items=raw?JSON.parse(raw):[];items.unshift({id:sha(String(Date.now())+state.message).slice(0,20),message:state.message,button:state.button||null,media:state.media||null,createdAt:new Date().toISOString()});await redis("SET","orif:store:news",JSON.stringify(items.slice(0,100)))}
+      return send(chatId,"Yuborish yakunlandi.\nYuborildi: "+sent+"\nXatolik: "+failed+"\nJami: "+targets.length);
+    }
     if (action === "home") return adminCommand(chatId, "/admin");
     if (action === "stats") return adminCommand(chatId, "/stats");
     if (action === "users") return adminCommand(chatId, "/users");
