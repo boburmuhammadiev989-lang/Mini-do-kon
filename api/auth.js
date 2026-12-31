@@ -470,6 +470,15 @@ export default async function handler(req, res) {
     }
     if (action === "send-otp") return await sendOtp(req, res, body);
     if (action === "verify-otp") return await verifyOtp(res, body);
+    if (action === "telegram-link-start") {
+      const session=readSession(req);if(!session)return json(res,401,{error:"Avval hisobga kiring."});
+      const user=await getUser(session.sub);if(!user)return json(res,404,{error:"Hisob topilmadi."});
+      if(user.telegramId)return json(res,409,{error:"Telegram hisobi allaqachon bog‘langan."});
+      const token=randomBytes(24).toString("hex");
+      await redis("SET","orif:tg:link:"+token,JSON.stringify({identifier:session.sub,createdAt:new Date().toISOString()}),"EX",900);
+      const bot=(env("BOT_USERNAME")||"Playingshop_bot").replace(/^@/,"");
+      return json(res,200,{ok:true,url:"https://t.me/"+bot+"?start=link_"+token,expiresIn:900});
+    }
     if (action === "save-profile") {
       const session = readSession(req);
       if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
@@ -485,14 +494,16 @@ export default async function handler(req, res) {
       if (body.privacyConsent !== true || body.termsConsent !== true) return json(res, 400, { error: "Maxfiylik siyosati va foydalanish shartlariga rozilik kerak." });
       const lat = Number(body.latitude), lng = Number(body.longitude);
       user.name = firstName + " " + lastName;
-      user.profile = { firstName, lastName, phone, country, city, address, location: Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { latitude: lat, longitude: lng } : null, consent: { privacy: true, terms: true, version: String(body.consentVersion || "2026-12-29-v2"), acceptedAt: new Date().toISOString() }, updatedAt: new Date().toISOString() };
+      user.profile = { ...(user.profile||{}), firstName, lastName, phone, country, city, address, location: Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { latitude: lat, longitude: lng } : null, consent: { privacy: true, terms: true, version: String(body.consentVersion || "2026-12-29-v2"), acceptedAt: new Date().toISOString() }, updatedAt: new Date().toISOString() };
       await saveUser(user);
       return json(res, 200, { ok: true, user: { name: user.name, profile: user.profile } });
     }
     if (action === "delete-account") {
       const session = readSession(req);
       if (!session) return json(res, 401, { error: "Avval hisobga kiring." });
+      const deletingUser=await getUser(session.sub);
       await redis("DEL", userKey(session.sub));
+      if(deletingUser?.telegramId)await redis("DEL","orif:user:telegram:"+String(deletingUser.telegramId));
       await redis("DEL", otpKey(session.sub));
       const orderRaw = await redis("GET", "orif:store:orders");
       if (orderRaw) {
