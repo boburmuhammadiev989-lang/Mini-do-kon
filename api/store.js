@@ -143,6 +143,34 @@ export default async function handler(req,res){
   }
   if(action==="admin-settings"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=await redis("GET","orif:store:admin_chat_id"),raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{adminChatId:chat||"",provider:cfg.provider||"iyzico",cardPaymentsReady:false})}
   if(action==="admin-settings"&&req.method==="POST"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=clean(body.adminChatId,40);if(chat&&!/^-?\d+$/.test(chat))return json(res,400,{error:"Telegram chat ID noto‘g‘ri."});if(chat)await redis("SET","orif:store:admin_chat_id",chat);const provider=body.provider==="Stripe"?"Stripe":"iyzico";await redis("SET","orif:store:payment_settings",JSON.stringify({provider,cardPaymentsReady:false,updatedAt:new Date().toISOString()}));return json(res,200,{ok:true,provider,cardPaymentsReady:false})}
+  if(action==="feedback"&&req.method==="POST"){
+   if(!s)return json(res,401,{error:"Baholash uchun hisobga kiring."});
+   const rating=Math.floor(Number(body.rating)),comment=clean(body.comment,1200);
+   if(!Number.isInteger(rating)||rating<1||rating>5)return json(res,400,{error:"1 dan 5 gacha yulduz tanlang."});
+   const key="orif:store:feedback",raw=await redis("GET",key),items=raw?JSON.parse(raw):[];
+   const identity=s.sub, userKey=identity.startsWith("telegram:")?"orif:user:telegram:"+identity.slice(9):"orif:user:"+b64(identity.toLowerCase());
+   const userRaw=await redis("GET",userKey),target=userRaw?JSON.parse(userRaw):{};
+   const item={id:randomUUID(),rating,comment,source:"app",user:identity,name:clean(target.name||target.email||"Foydalanuvchi",120),createdAt:new Date().toISOString()};
+   items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
+   const chat=env("ADMIN_TELEGRAM_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
+   let notified=false;
+   if(chat&&env("BOT_TOKEN")){const msg="ORIF STORE — YANGI BAHO\\n"+ "⭐".repeat(rating)+" ("+rating+"/5)\\nFoydalanuvchi: "+item.name+"\\nManba: Ilova\\nIzoh: "+(comment||"Izoh qoldirilmagan")+"\\nSana: "+item.createdAt;const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:msg,disable_web_page_preview:true})});notified=r.ok;}
+   return json(res,201,{ok:true,notified});
+  }
+  if(action==="feedback-reminders"&&req.method==="GET"){
+   const secret=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+   if(!env("CRON_SECRET")||secret!==env("CRON_SECRET"))return json(res,401,{error:"Unauthorized"});
+   let cursor="0",keys=[],guard=0;
+   do{const scan=await redis("SCAN",cursor,"MATCH","orif:user:telegram:*","COUNT","100");cursor=String(scan?.[0]||"0");keys.push(...(scan?.[1]||[]));guard++;}while(cursor!=="0"&&guard<20);
+   let sent=0,failed=0,skipped=0;const now=Date.now();
+   for(const key of [...new Set(keys)].slice(0,500)){const raw=await redis("GET",key);if(!raw){skipped++;continue;}let target;try{target=JSON.parse(raw)}catch{skipped++;continue;}
+    if(target.profile?.feedbackReminders!==true){skipped++;continue;}
+    const last=Number(target.profile?.lastFeedbackReminderAt||0);if(now-last<48*60*60*1000){skipped++;continue;}
+    const chat=key.slice("orif:user:telegram:".length);
+    try{const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:"Orif Store’dan qisqa savol: xizmatimizni qanday baholaysiz? ⭐\\nBaholash uchun /feedback buyrug‘ini bosing. Xabarlarni to‘xtatish: /feedback_off",disable_web_page_preview:true})});const data=await r.json();if(!r.ok||!data.ok){failed++;continue;}target.profile.lastFeedbackReminderAt=new Date(now).toISOString();await redis("SET",key,JSON.stringify(target));sent++;}catch{failed++;}
+   }
+   return json(res,200,{ok:true,sent,failed,skipped});
+  }
   if(action==="favorites"&&req.method==="GET"){if(!s)return json(res,401,{error:"Hisobga kiring."});const raw=await redis("GET","orif:store:favorites:"+b64(s.sub));return json(res,200,{ids:raw?JSON.parse(raw):[]})}
   if(action==="favorites"&&req.method==="POST"){if(!s)return json(res,401,{error:"Hisobga kiring."});const id=clean(body.id,80),key="orif:store:favorites:"+b64(s.sub),raw=await redis("GET",key),ids=raw?JSON.parse(raw):[];const next=ids.includes(id)?ids.filter(x=>x!==id):[...ids,id];await redis("SET",key,JSON.stringify(next));return json(res,200,{ids:next})}
   return json(res,404,{error:"Endpoint topilmadi."});
