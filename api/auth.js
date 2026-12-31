@@ -332,7 +332,7 @@ async function startTelegramOnboarding(req, res) {
   await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", createdAt: Date.now() }), "EX", 1800);
   return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
 }
-async function startTelegramQuickLogin(req, res) {
+async function startTelegramQuickLogin(req, res, purpose = "quick_login") {
   const ip = String(req.headers["x-forwarded-for"] || "unknown").split(",")[0].trim();
   if (!(await limit("orif:rate:tg-login:" + sha(ip), 10, 3600))) return json(res, 429, { error: "Telegram orqali kirish urinishlari cheklangan. Keyinroq qayta urinib ko‘ring." });
   if (!env("BOT_TOKEN")) return json(res, 503, { error: "Telegram bot sozlanmagan." });
@@ -353,15 +353,39 @@ async function startTelegramQuickLogin(req, res) {
     return json(res, 503, { error: "Telegram bot ulanishi sozlanmadi. Keyinroq qayta urinib ko‘ring." });
   }
   const token = randomBytes(24).toString("hex");
-  await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", purpose: "quick_login", createdAt: Date.now() }), "EX", 1800);
+  await redis("SET", "orif:tg:onboard:" + token, JSON.stringify({ status: "waiting", purpose, createdAt: Date.now() }), "EX", 1800);
   return json(res, 200, { ok: true, token, botUrl: "https://t.me/Playingshop_bot?start=" + token });
 }
 async function telegramOnboardingStatus(req, res) {
   const token = new URL(req.url, site()).searchParams.get("token") || "";
   if (!/^[a-f0-9]{48}$/.test(token)) return json(res, 400, { error: "Sessiya havolasi noto‘g‘ri." });
-  const raw = await redis("GET", "orif:tg:onboard:" + token);
-  if (!raw) return json(res, 404, { error: "Telegram ro‘yxatdan o‘tish sessiyasi tugagan. Qayta boshlang." });
+  const key = "orif:tg:onboard:" + token;
+  const raw = await redis("GET", key);
+  if (!raw) return json(res, 404, { error: "Telegram sessiyasi tugagan. Qayta boshlang." });
   const record = JSON.parse(raw);
+  if (record.status === "otp_sent") {
+    const identifier = "telegram:" + String(record.telegramId || "");
+    const challengeRaw = await redis("GET", otpKey(identifier));
+    const challenge = challengeRaw ? JSON.parse(challengeRaw) : null;
+    const user = challenge?.pendingUser || await getUser(identifier);
+    if (!user) return json(res, 409, { error: "Telegram profili topilmadi. Profil yaratish yoki tiklashni qayta boshlang." });
+    user.lastLoginAt = new Date().toISOString();
+    await saveUser(user);
+    await redis("DEL", otpKey(identifier));
+    record.status = "authenticated";
+    record.authenticatedAt = new Date().toISOString();
+    await redis("SET", key, JSON.stringify(record), "EX", 1800);
+  }
+  if (record.status === "authenticated") {
+    const identifier = "telegram:" + String(record.telegramId || "");
+    if (!/^telegram:\d{1,20}$/.test(identifier)) return json(res, 400, { error: "Telegram hisobi aniqlanmadi." });
+    const user = await getUser(identifier);
+    if (!user) return json(res, 404, { error: "Telegram profili saqlanmadi. Qayta urinib ko‘ring." });
+    user.lastLoginAt = new Date().toISOString();
+    await saveUser(user);
+    setCookie(res, "orif_session", createSession(identifier), SESSION_TTL);
+    return json(res, 200, { status: "authenticated", telegramId: record.telegramId, user: { email: user.email || "", name: user.name || "", provider: "telegram" } });
+  }
   return json(res, 200, { status: record.status, telegramId: record.telegramId || null });
 }
 
@@ -383,7 +407,8 @@ export default async function handler(req, res) {
     if (action === "google-callback" && req.method === "GET") return await googleCallback(req, res);
     if (action === "telegram-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramOnboarding(req, res); }
     if (action === "telegram-status" && req.method === "GET") return await telegramOnboardingStatus(req, res);
-    if (action === "telegram-quick-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramQuickLogin(req, res); }
+    if (action === "telegram-quick-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramQuickLogin(req, res, "quick_login"); }
+    if (action === "telegram-restore-start" && req.method === "POST") { if (!sameOrigin(req)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." }); return await startTelegramQuickLogin(req, res, "restore"); }
     if (action === "me" && req.method === "GET") return await me(req, res);
     if (action === "logout" && req.method === "POST") {
       clearCookie(res, "orif_session");
