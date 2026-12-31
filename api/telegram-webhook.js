@@ -137,6 +137,7 @@ async function begin(chatId, token) {
       await send(chatId, "Hisobingiz topildi, lekin profil ma’lumotlari to‘liq emas. Kirishni davom ettirish uchun ularni to‘ldiring.\n\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
       return;
     }
+    await redis("DEL", chatKey(chatId));
     const code = String(randomInt(0, 1000000)).padStart(6, "0");
     const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
     await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
