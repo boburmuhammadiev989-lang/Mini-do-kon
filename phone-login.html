@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101d48">
+<meta name="robots" content="noindex,follow">
+<title>Telefon orqali kirish — Orif Store</title>
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(135deg,#f6f7fb,#eaf0ff);color:#171b2d;font:15px/1.55 Inter,system-ui,Arial}.card{width:min(460px,100%);padding:clamp(22px,5vw,34px);background:#fff;border:1px solid #e4e7f0;border-radius:22px;box-shadow:0 22px 70px #1c2c6817}.brand{font-size:21px;font-weight:900;color:#172b83;text-decoration:none}.brand span{color:#f15b45}.mark{width:44px;height:44px;vertical-align:middle;margin-right:8px}h1{font-size:27px;line-height:1.15;margin:24px 0 8px}.muted{color:#747b91}.field{width:100%;padding:14px;border:1px solid #dfe3ed;border-radius:11px;font:inherit;margin:8px 0 12px}.btn{display:block;width:100%;border:1px solid #172b83;border-radius:12px;background:#172b83;color:#fff;padding:13px 15px;font:inherit;font-weight:800;text-align:center;margin:10px 0;cursor:pointer}.btn.light{background:#edf0ff;color:#172b83;border-color:#e0e5ff}.btn:disabled{opacity:.55;cursor:wait}.otp{font-size:24px;letter-spacing:8px;text-align:center;font-weight:900}.panel{padding:14px;background:#f8f9fd;border:1px solid #e4e7f0;border-radius:14px;margin-top:14px}.panel[hidden]{display:none}.msg{min-height:24px;font-size:14px;margin:12px 0}.links{display:flex;gap:14px;flex-wrap:wrap;margin-top:20px;font-size:13px}.links a{color:#2447bf;text-decoration:none}
+</style>
+</head>
+<body>
+<main class="card">
+<a class="brand" href="/"><img class="mark" src="/logo.svg" alt="Orif Store">ORIF <span>STORE</span></a>
+<h1>Telefon raqami orqali kirish</h1>
+<p class="muted">Orif Store profilingizda saqlangan telefon raqamini xalqaro formatda kiriting. Bir martalik kod Telegram botga yuboriladi.</p>
+<label for="phone"><b>Telefon raqami</b></label>
+<input class="field" id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+90 555 111 22 33" maxlength="24">
+<button class="btn" id="send">Telegramga kod yuborish</button>
+<div class="panel" id="codePanel" hidden>
+<label for="code"><b>Telegram bot yuborgan 6 xonali kod</b></label>
+<input class="field otp" id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+<button class="btn" id="verify">Tasdiqlash va kirish</button>
+</div>
+<p class="msg" id="message" role="status" aria-live="polite"></p>
+<p class="muted" style="font-size:13px">Kod kelmasa, <a href="https://t.me/Playingshop_bot" target="_blank" rel="noopener">Telegram botni ochib Start bosing</a>, so‘ng qayta urinib ko‘ring. Faqat avval Telegram orqali yaratilgan va telefon raqami saqlangan profillar uchun ishlaydi.</p>
+<div class="links"><a href="/login">Boshqa kirish usullari</a><a href="/">Do‘konga qaytish</a></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let cooldownTimer=null;
+const message=(text,bad=false)=>{ $("message").textContent=text; $("message").style.color=bad?"#b42318":"#256b3d"; };
+async function request(action,body){
+ const response=await fetch("/api/phone-auth?action="+action,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+ const data=await response.json().catch(()=>({error:"Server javobi noto‘g‘ri."}));
+ if(!response.ok)throw new Error(data.error||"So‘rov bajarilmadi.");
+ return data;
+}
+function startCooldown(seconds){
+ const button=$("send");let left=Math.max(1,Number(seconds)||60);button.disabled=true;
+ const tick=()=>{button.textContent="Qayta yuborish ("+left+" s)";if(left<=0){clearInterval(cooldownTimer);cooldownTimer=null;button.disabled=false;button.textContent="Kodni qayta yuborish";return}left--};
+ if(cooldownTimer)clearInterval(cooldownTimer);tick();cooldownTimer=setInterval(tick,1000);
+}
+$("send").addEventListener("click",async()=>{
+ const phone=$("phone").value.trim();
+ if(phone.replace(/\D/g,"").length<8){message("Telefon raqamini xalqaro formatda kiriting.",true);return}
+ $("send").disabled=true;
+ try{
+  const result=await request("send-code",{phone});
+  $("codePanel").hidden=false;
+  $("code").focus();
+  startCooldown(result.retryAfter||60);
+  message(result.message||"Telegram botni tekshiring.");
+ }catch(error){message(error.message,true);$("send").disabled=false}
+});
+$("verify").addEventListener("click",async()=>{
+ const phone=$("phone").value.trim(),code=$("code").value.replace(/\D/g,"");
+ if(code.length!==6){message("6 xonali kodni to‘liq kiriting.",true);return}
+ $("verify").disabled=true;
+ try{
+  await request("verify-code",{phone,code});
+  message("Tasdiqlandi. Do‘kon ochilmoqda…");
+  location.replace("/?auth=success");
+ }catch(error){message(error.message,true)}
+ finally{$("verify").disabled=false}
+});
+$("code").addEventListener("input",()=>{$("code").value=$("code").value.replace(/\D/g,"").slice(0,6)});
+</script>
+</body>
+</html>

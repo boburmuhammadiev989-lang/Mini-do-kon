@@ -19,6 +19,10 @@
       "destination": "/login.html"
     },
     {
+      "source": "/phone-login",
+      "destination": "/phone-login.html"
+    },
+    {
       "source": "/about",
       "destination": "/about.html"
     },
