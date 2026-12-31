@@ -8,7 +8,7 @@ async function redis(...command){
 export default async function handler(req,res){
  try{
   if(req.method!=="GET"){res.statusCode=405;return res.end("Method not allowed")}
-  const secret=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+  const secret=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
   if(!env("CRON_SECRET")||secret!==env("CRON_SECRET")){res.statusCode=401;return res.end("Unauthorized")}
   if(!env("BOT_TOKEN")){res.statusCode=503;return res.end("Bot is not configured")}
   let cursor="0",keys=[],guard=0;
@@ -22,7 +22,7 @@ export default async function handler(req,res){
    if(now-last<48*60*60*1000){skipped++;continue}
    const chat=key.slice("orif:user:telegram:".length);
    try{
-    const response=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:"Orif Store’dan qisqa savol: xizmatimizni qanday baholaysiz? ⭐\\nBaholash uchun /feedback buyrug‘ini bosing. Xabarlarni to‘xtatish: /feedback_off",disable_web_page_preview:true})});
+    const response=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:"Orif Store’dan qisqa savol: xizmatimizni qanday baholaysiz? ⭐\nBaholash uchun /feedback buyrug‘ini bosing. Xabarlarni to‘xtatish: /feedback_off",disable_web_page_preview:true})});
     const result=await response.json();if(!response.ok||!result.ok){failed++;continue}
     user.profile.lastFeedbackReminderAt=new Date(now).toISOString();await redis("SET",key,JSON.stringify(user));sent++;
    }catch{failed++}
