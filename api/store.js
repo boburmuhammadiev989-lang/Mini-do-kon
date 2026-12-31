@@ -143,6 +143,15 @@ export default async function handler(req,res){
   }
   if(action==="admin-settings"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=await redis("GET","orif:store:admin_chat_id"),raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{adminChatId:chat||"",provider:cfg.provider||"iyzico",cardPaymentsReady:false})}
   if(action==="admin-settings"&&req.method==="POST"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=clean(body.adminChatId,40);if(chat&&!/^-?\d+$/.test(chat))return json(res,400,{error:"Telegram chat ID noto‘g‘ri."});if(chat)await redis("SET","orif:store:admin_chat_id",chat);const provider=body.provider==="Stripe"?"Stripe":"iyzico";await redis("SET","orif:store:payment_settings",JSON.stringify({provider,cardPaymentsReady:false,updatedAt:new Date().toISOString()}));return json(res,200,{ok:true,provider,cardPaymentsReady:false})}
+  if(action==="news-media"&&req.method==="GET"){
+   const id=clean(u.searchParams.get("id"),40),raw=await redis("GET","orif:store:news"),items=raw?JSON.parse(raw):[],item=items.find(x=>x.id===id);
+   if(!item?.media?.fileId||!["photo","video"].includes(item.media.type))return json(res,404,{error:"Media topilmadi."});
+   const tg=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/getFile?file_id="+encodeURIComponent(item.media.fileId));
+   const meta=await tg.json();if(!tg.ok||!meta.ok||!meta.result?.file_path)return json(res,502,{error:"Media olinmadi."});
+   const file=await fetch("https://api.telegram.org/file/bot"+env("BOT_TOKEN")+"/"+meta.result.file_path);
+   if(!file.ok)return json(res,502,{error:"Media yuklanmadi."});
+   res.statusCode=200;res.setHeader("Content-Type",file.headers.get("content-type")||(item.media.type==="photo"?"image/jpeg":"video/mp4"));res.setHeader("Cache-Control","public, max-age=3600");res.end(Buffer.from(await file.arrayBuffer()));return;
+  }
   if(action==="news"&&req.method==="GET"){
    const raw=await redis("GET","orif:store:news"),items=raw?JSON.parse(raw):[];
    return json(res,200,{news:items.slice(0,50).map(x=>({id:x.id,message:x.message,button:x.button||null,mediaType:x.media?.type||null,createdAt:x.createdAt}))},"public, max-age=0, s-maxage=30, stale-while-revalidate=60");
