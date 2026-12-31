@@ -95,6 +95,35 @@ body.winter-mode .hero:after{border-color:#c9f5ff55;box-shadow:0 0 0 40px #d9f8f
 @media(max-width:560px){.winter-timer{gap:6px}.winter-timebox{border-radius:13px}.winter-digit{font-size:clamp(31px,9vw,48px);letter-spacing:-2px}.winter-unit{letter-spacing:.5px}.winter-campaign{border-radius:20px}.winter-campaign:after{right:-10px;opacity:.13}.winter-share-links{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.winter-flake{display:none}.winter-campaign *{animation:none!important;transition:none!important}}
 
+
+/* Full-app winter atmosphere: every view, not only the campaign banner. */
+body.winter-mode{background:radial-gradient(ellipse at 5% 8%,#d8f3ff 0,transparent 28%),radial-gradient(ellipse at 95% 45%,#e1f0ff 0,transparent 30%),linear-gradient(180deg,#edf8ff 0%,#f8fcff 52%,#eaf4ff 100%);background-attachment:fixed}
+body.winter-mode:before{content:"🎄";position:fixed;z-index:1;right:clamp(4px,2vw,28px);bottom:clamp(88px,12vh,130px);font-size:clamp(76px,12vw,150px);opacity:.13;filter:drop-shadow(0 8px 14px #27628b30);pointer-events:none;transform:rotate(3deg)}
+body.winter-mode:after{content:"❄  ✧  ❄";position:fixed;z-index:1;left:clamp(5px,2vw,26px);bottom:clamp(95px,14vh,160px);font-size:clamp(18px,3vw,34px);letter-spacing:10px;color:#5da8d0;opacity:.18;pointer-events:none}
+body.winter-mode header,body.winter-mode footer,body.winter-mode main,body.winter-mode .bottom-nav{position:relative;z-index:2}
+body.winter-mode header{background:#f4fbfff0;border-bottom:1px solid #c8e6f5;box-shadow:0 5px 22px #3678a20b}
+body.winter-mode .brand{color:#164a82}
+body.winter-mode .hero{border:1px solid #a9e5f8}
+body.winter-mode .follow,body.winter-mode .product,body.winter-mode .empty,body.winter-mode .ad-slot,body.winter-mode .admin-stat,body.winter-mode .auth-promo,body.winter-mode .social-grid a{background:linear-gradient(145deg,#fff 0%,#f4fbff 100%);border-color:#cfe6f3;box-shadow:0 12px 32px #2d70910e}
+body.winter-mode .product{position:relative}
+body.winter-mode .product:before{content:"❄";position:absolute;z-index:2;top:7px;right:10px;color:#fff;font-size:18px;text-shadow:0 1px 5px #174a7a;pointer-events:none}
+body.winter-mode .product-img{background:linear-gradient(145deg,#e5f6ff,#f6fbff)}
+body.winter-mode .chip,body.winter-mode .field,body.winter-mode .select,body.winter-mode .iconbtn,body.winter-mode .btn.outline{background:#f8fcff;border-color:#c9e2f1}
+body.winter-mode .chip.active,body.winter-mode .btn:not(.light):not(.outline):not(.winter-share){background:linear-gradient(110deg,#174b86,#287eaa);border-color:#287eaa;color:#fff}
+body.winter-mode .btn.red{background:linear-gradient(110deg,#d94f55,#ef806b);border-color:#e56a68}
+body.winter-mode .btn.light{background:#e6f5ff;border-color:#c9e8f7;color:#174b86}
+body.winter-mode .section h2,body.winter-mode .ad-slot strong,body.winter-mode .admin-stat b{color:#164a82}
+body.winter-mode .modal{background:linear-gradient(150deg,#f2fbff,#fff 60%,#f2f8ff);border:1px solid #c9e6f5}
+body.winter-mode .close,body.winter-mode .tab{background:#e8f5fc;color:#174b86}
+body.winter-mode .tab.active{background:#174b86;color:#fff}
+body.winter-mode .bottom-nav{background:#f5fbfff2;border-color:#c8e4f2;box-shadow:0 10px 35px #174b8625}
+body.winter-mode .bottom-nav button.active{background:#dff2ff;color:#164a82}
+body.winter-mode footer{background:linear-gradient(125deg,#071d49,#124c91 60%,#176d98);border-top:1px solid #a9e5f8}
+body.winter-mode .winter-campaign{box-shadow:0 24px 70px #164d7538}
+body.winter-mode .winter-snow{z-index:75}
+@media(max-width:650px){body.winter-mode:before{right:-5px;bottom:96px;font-size:82px;opacity:.12}body.winter-mode:after{left:4px;bottom:100px;font-size:17px;letter-spacing:4px}.winter-snow{opacity:.8}}
+@media(prefers-reduced-motion:reduce){body.winter-mode:before,body.winter-mode:after{display:none}}
+
 </style></head><body>
 <div class="splash" id="splash"><div class="splash-inner"><img src="/logo.svg?v=20261230" alt="Orif Store"><b>ORIF STORE</b><div class="splash-brand"><img src="/muhammadiev.svg" alt="Muhammadiev logo"><span>MUHAMMADIEV</span></div><small>SHOP SMART · LIVE BETTER</small></div></div>
 <header><div class="wrap nav"><a class="brand" href="/"><img src="/logo.svg?v=20261230" alt="Orif Store logotipi"><span>ORIF <em>STORE</em></span></a><nav class="navlinks"><a href="#catalog" data-i="catalog">Katalog</a><a href="#follow" data-i="follow">Bizni kuzating</a><a href="/about" data-i="about">Biz haqimizda</a><a href="/support">Support</a></nav><div class="navtools"><select id="language" class="select" aria-label="Language"><option value="uz">UZ</option><option value="tg">TG</option><option value="ru">RU</option><option value="tr">TR</option><option value="en">EN</option><option value="ar">AR العربية</option></select><button class="iconbtn" id="cartBtn" aria-label="Savatcha">🛒<span class="count" id="cartCount">0</span></button><button class="btn" id="accountBtn">Kirish</button></div></div></header>
