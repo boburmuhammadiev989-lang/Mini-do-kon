@@ -345,7 +345,7 @@ async function handleMessage(message) {
     if(token)return begin(chatId,token);
     return showHome(chatId);
   }
-  if(text==="/profile"||text==="👤 Profilim"||text==="Profilim")return showHome(chatId);
+  if(text==="/profile"||text==="👤 Profilim"||text==="Profilim"){const current=await getState(chatId);if(current?.step==="support_message")await redis("DEL",chatKey(chatId));return showHome(chatId);}
   if(text==="/support"||text==="✉️ Support"){await putState(chatId,{step:"support_message"});return send(chatId,"Adminga yubormoqchi bo‘lgan xabaringizni yozing. Bekor qilish uchun /profile yozing.");}
   const state = await getState(chatId);
   if(state?.step==="support_message"){
