@@ -98,7 +98,7 @@ async function begin(chatId, token) {
     return;
   }
   const onboard = JSON.parse(raw);
-  if (onboard.purpose !== "quick_login") {
+  if (onboard.purpose !== "quick_login" && onboard.purpose !== "restore") {
     const priorAccount = await redis("GET", userKey(String(chatId)));
     if (priorAccount) {
       await updateOnboarding(token, { status: "already_registered", telegramId: String(chatId) });
