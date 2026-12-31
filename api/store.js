@@ -154,11 +154,11 @@ export default async function handler(req,res){
    items.unshift(item);await redis("SET",key,JSON.stringify(items.slice(0,1000)));
    const chat=env("ADMIN_TELEGRAM_CHAT_ID")||await redis("GET","orif:store:admin_chat_id");
    let notified=false;
-   if(chat&&env("BOT_TOKEN")){const msg="ORIF STORE — YANGI BAHO\\n"+ "⭐".repeat(rating)+" ("+rating+"/5)\\nFoydalanuvchi: "+item.name+"\\nManba: Ilova\\nIzoh: "+(comment||"Izoh qoldirilmagan")+"\\nSana: "+item.createdAt;const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:msg,disable_web_page_preview:true})});notified=r.ok;}
+   if(chat&&env("BOT_TOKEN")){const msg="ORIF STORE — YANGI BAHO\n"+ "⭐".repeat(rating)+" ("+rating+"/5)\nFoydalanuvchi: "+item.name+"\nManba: Ilova\nIzoh: "+(comment||"Izoh qoldirilmagan")+"\nSana: "+item.createdAt;const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:msg,disable_web_page_preview:true})});notified=r.ok;}
    return json(res,201,{ok:true,notified});
   }
   if(action==="feedback-reminders"&&req.method==="GET"){
-   const secret=String(req.headers.authorization||"").replace(/^Bearer\\s+/i,"");
+   const secret=String(req.headers.authorization||"").replace(/^Bearer\s+/i,"");
    if(!env("CRON_SECRET")||secret!==env("CRON_SECRET"))return json(res,401,{error:"Unauthorized"});
    let cursor="0",keys=[],guard=0;
    do{const scan=await redis("SCAN",cursor,"MATCH","orif:user:telegram:*","COUNT","100");cursor=String(scan?.[0]||"0");keys.push(...(scan?.[1]||[]));guard++;}while(cursor!=="0"&&guard<20);
@@ -167,7 +167,7 @@ export default async function handler(req,res){
     if(target.profile?.feedbackReminders!==true){skipped++;continue;}
     const last=Number(target.profile?.lastFeedbackReminderAt||0);if(now-last<48*60*60*1000){skipped++;continue;}
     const chat=key.slice("orif:user:telegram:".length);
-    try{const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:"Orif Store’dan qisqa savol: xizmatimizni qanday baholaysiz? ⭐\\nBaholash uchun /feedback buyrug‘ini bosing. Xabarlarni to‘xtatish: /feedback_off",disable_web_page_preview:true})});const data=await r.json();if(!r.ok||!data.ok){failed++;continue;}target.profile.lastFeedbackReminderAt=new Date(now).toISOString();await redis("SET",key,JSON.stringify(target));sent++;}catch{failed++;}
+    try{const r=await fetch("https://api.telegram.org/bot"+env("BOT_TOKEN")+"/sendMessage",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({chat_id:chat,text:"Orif Store’dan qisqa savol: xizmatimizni qanday baholaysiz? ⭐\nBaholash uchun /feedback buyrug‘ini bosing. Xabarlarni to‘xtatish: /feedback_off",disable_web_page_preview:true})});const data=await r.json();if(!r.ok||!data.ok){failed++;continue;}target.profile.lastFeedbackReminderAt=new Date(now).toISOString();await redis("SET",key,JSON.stringify(target));sent++;}catch{failed++;}
    }
    return json(res,200,{ok:true,sent,failed,skipped});
   }
