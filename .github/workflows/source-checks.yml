@@ -18,6 +18,7 @@ jobs:
           node --check api/store.js
           node --check api/telegram-webhook.js
           node --check auth-page.js
+          node --check public/store-enhancements.js
       - name: Check private admin page inline JavaScript
         run: |
           python3 - <<'PY'

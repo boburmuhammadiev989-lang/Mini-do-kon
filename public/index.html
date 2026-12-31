@@ -152,4 +152,4 @@ async function boot(){applyLang();await loadProducts();await loadNews();await lo
 if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(()=>{}));}
 setTimeout(()=>$("splash").classList.add("done"),6000);boot();if(!localStorage.getItem("orif_follow_seen")){setTimeout(()=>modal("followModal"),2300)}document.querySelectorAll("[data-close=followModal]").forEach(b=>b.addEventListener("click",()=>localStorage.setItem("orif_follow_seen","1")));document.querySelectorAll("#followModal a").forEach(a=>a.addEventListener("click",()=>localStorage.setItem("orif_follow_seen","1")));
 })();
-</script></body></html>
+</script><script src="/store-enhancements.js" defer></script></body></html>
