@@ -124,6 +124,14 @@ body.winter-mode .winter-snow{z-index:75}
 @media(max-width:650px){body.winter-mode:before{right:-5px;bottom:96px;font-size:82px;opacity:.12}body.winter-mode:after{left:4px;bottom:100px;font-size:17px;letter-spacing:4px}.winter-snow{opacity:.8}}
 @media(prefers-reduced-motion:reduce){body.winter-mode:before,body.winter-mode:after{display:none}}
 
+
+/* Real-time layered snowfall across the entire storefront */
+.winter-snow{position:fixed;inset:0;z-index:999;pointer-events:none;overflow:hidden;contain:strict}
+.winter-snow canvas{display:block;width:100%;height:100%;pointer-events:none}
+body.winter-mode h1,body.winter-mode h2,body.winter-mode h3,body.winter-mode .section-head,body.winter-mode .winter-campaign{ text-shadow:0 1px 0 #fff,0 0 14px #b9eaff55}
+body.winter-mode .section h2:after,body.winter-mode .modal-head h2:after{content:"  ❄";font-size:.72em;color:#7abce0;text-shadow:0 0 8px #fff}
+@media(prefers-reduced-motion:reduce){.winter-snow{display:none!important}}
+
 </style></head><body>
 <div class="splash" id="splash"><div class="splash-inner"><img src="/logo.svg?v=20261230" alt="Orif Store"><b>ORIF STORE</b><div class="splash-brand"><img src="/muhammadiev.svg" alt="Muhammadiev logo"><span>MUHAMMADIEV</span></div><small>SHOP SMART · LIVE BETTER</small></div></div>
 <header><div class="wrap nav"><a class="brand" href="/"><img src="/logo.svg?v=20261230" alt="Orif Store logotipi"><span>ORIF <em>STORE</em></span></a><nav class="navlinks"><a href="#catalog" data-i="catalog">Katalog</a><a href="#follow" data-i="follow">Bizni kuzating</a><a href="/about" data-i="about">Biz haqimizda</a><a href="/support">Support</a></nav><div class="navtools"><select id="language" class="select" aria-label="Language"><option value="uz">UZ</option><option value="tg">TG</option><option value="ru">RU</option><option value="tr">TR</option><option value="en">EN</option><option value="ar">AR العربية</option></select><button class="iconbtn" id="cartBtn" aria-label="Savatcha">🛒<span class="count" id="cartCount">0</span></button><button class="btn" id="accountBtn">Kirish</button></div></div></header>
@@ -303,11 +311,45 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>$("splash").classList.add("d
  }
  function makeSnow(){
   if(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const old=document.getElementById("winterSnowLayer");if(old)old.remove();
   const layer=document.createElement("div");layer.className="winter-snow";layer.setAttribute("aria-hidden","true");layer.id="winterSnowLayer";
-  const glyphs=["❄","✧","❅","·"];
-  for(let i=0;i<34;i++){const f=document.createElement("span");f.className="winter-flake";f.textContent=glyphs[i%glyphs.length];f.style.left=(Math.random()*100)+"%";f.style.fontSize=(9+Math.random()*16)+"px";f.style.animationDuration=(9+Math.random()*15)+"s";f.style.animationDelay=(-Math.random()*18)+"s";f.style.setProperty("--drift",(Math.random()*100-50)+"px");layer.appendChild(f)}
-  document.body.appendChild(layer);
+  const canvas=document.createElement("canvas");canvas.setAttribute("aria-hidden","true");layer.appendChild(canvas);document.body.appendChild(layer);
+  const ctx=canvas.getContext("2d",{alpha:true});if(!ctx)return;
+  let width=0,height=0,dpr=1,flakes=[],raf=0,last=0,visible=true;
+  const mobile=()=>window.innerWidth<650;
+  const count=()=>Math.min(mobile()?105:190,Math.max(65,Math.floor(window.innerWidth*window.innerHeight/(mobile()?5200:4300))));
+  function resize(){
+   dpr=Math.min(window.devicePixelRatio||1,1.5);width=window.innerWidth;height=window.innerHeight;
+   canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+   const n=count();while(flakes.length<n)flakes.push(createFlake(true));if(flakes.length>n)flakes.length=n;
+  }
+  function createFlake(initial){
+   const depth=Math.random();
+   return{x:Math.random()*width,y:initial?Math.random()*height:-12,r:.7+depth*3.1,vy:.45+depth*1.75,vx:(Math.random()-.5)*.55,phase:Math.random()*Math.PI*2,sway:.25+Math.random()*.9,alpha:.24+depth*.68,spin:(Math.random()-.5)*.035,angle:Math.random()*6.28,blur:depth<.24?1.2:0};
+  }
+  function draw(ts){
+   if(!visible){raf=0;return}
+   const dt=Math.min(2,(ts-last)/16.67||1);last=ts;ctx.clearRect(0,0,width,height);
+   for(const p of flakes){
+    p.phase+=.012*dt;p.angle+=p.spin*dt;p.x+= (p.vx+Math.sin(p.phase)*p.sway*.42)*dt;p.y+=p.vy*dt;
+    if(p.y>height+12){Object.assign(p,createFlake(false));p.x=Math.random()*width}
+    if(p.x<-12)p.x=width+10;if(p.x>width+12)p.x=-10;
+    ctx.save();ctx.globalAlpha=p.alpha;ctx.fillStyle="#fff";ctx.shadowColor="#dff5ff";ctx.shadowBlur=3+p.r*2;
+    if(p.r>2.4){
+     ctx.translate(p.x,p.y);ctx.rotate(p.angle);ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(.7,p.r*.28);ctx.lineCap="round";
+     for(let k=0;k<6;k++){ctx.rotate(Math.PI/3);ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(0,p.r*2.1);ctx.stroke();ctx.beginPath();ctx.moveTo(0,p.r*1.1);ctx.lineTo(-p.r*.55,p.r*1.55);ctx.moveTo(0,p.r*1.1);ctx.lineTo(p.r*.55,p.r*1.55);ctx.stroke()}
+    }else{ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}
+    ctx.restore();
+   }
+   raf=requestAnimationFrame(draw);
+  }
+  resize();for(let i=0;i<flakes.length;i++)flakes[i]=createFlake(true);
+  const onVisibility=()=>{visible=!document.hidden;if(visible&&!raf){last=0;raf=requestAnimationFrame(draw)}};
+  document.addEventListener("visibilitychange",onVisibility);
+  window.addEventListener("resize",resize,{passive:true});
+  raf=requestAnimationFrame(draw);
  }
+
  function openShareCard(){
   const w=words(),overlay=document.createElement("div");overlay.className="overlay open";overlay.style.zIndex="110";
   overlay.innerHTML='<div class="modal"><div class="modal-head"><h2>'+w.shareTitle+'</h2><button class="close" type="button">'+w.close+'</button></div><div class="winter-modal-card"><div class="big-greeting">🎅🏻 🎄 🎁</div><h3>'+w.cardTitle+'</h3><p>'+w.cardText+'</p><strong>ORIF STORE</strong></div><div class="winter-share-links"><a href="https://t.me/share/url?url='+encodeURIComponent(storeUrl)+'&text='+encodeURIComponent(w.shareText)+'" target="_blank" rel="noopener">'+w.telegram+'</a><a href="mailto:?subject='+encodeURIComponent(w.shareTitle)+'&body='+encodeURIComponent(w.shareText+" "+storeUrl)+'">'+w.email+'</a></div><button class="btn" type="button" id="winterCopyLink" style="width:100%;margin-top:10px">'+w.copy+'</button></div>';
