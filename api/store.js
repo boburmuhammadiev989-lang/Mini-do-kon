@@ -143,6 +143,10 @@ export default async function handler(req,res){
   }
   if(action==="admin-settings"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=await redis("GET","orif:store:admin_chat_id"),raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{adminChatId:chat||"",provider:cfg.provider||"iyzico",cardPaymentsReady:false})}
   if(action==="admin-settings"&&req.method==="POST"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});const chat=clean(body.adminChatId,40);if(chat&&!/^-?\d+$/.test(chat))return json(res,400,{error:"Telegram chat ID noto‘g‘ri."});if(chat)await redis("SET","orif:store:admin_chat_id",chat);const provider=body.provider==="Stripe"?"Stripe":"iyzico";await redis("SET","orif:store:payment_settings",JSON.stringify({provider,cardPaymentsReady:false,updatedAt:new Date().toISOString()}));return json(res,200,{ok:true,provider,cardPaymentsReady:false})}
+  if(action==="news"&&req.method==="GET"){
+   const raw=await redis("GET","orif:store:news"),items=raw?JSON.parse(raw):[];
+   return json(res,200,{news:items.slice(0,50).map(x=>({id:x.id,message:x.message,button:x.button||null,mediaType:x.media?.type||null,createdAt:x.createdAt}))},"public, max-age=0, s-maxage=30, stale-while-revalidate=60");
+  }
   if(action==="feedback"&&req.method==="POST"){
    if(!s)return json(res,401,{error:"Baholash uchun hisobga kiring."});
    const rating=Math.floor(Number(body.rating)),comment=clean(body.comment,1200);
