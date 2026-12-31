@@ -352,7 +352,7 @@ async function handleMessage(message) {
     if(!text||text.length<2||text.length>3000)return send(chatId,"Xabar 2–3000 belgi oralig‘ida bo‘lishi kerak. Qayta yuboring.");
     const rawUser=await redis("GET",userKey(chatId));let customer={};try{customer=rawUser?JSON.parse(rawUser):{}}catch{}
     const username=message.from?.username?"@"+message.from.username:"username yo‘q";
-    await telegram("sendMessage",{chat_id:ADMIN_TELEGRAM_ID,text:"📩 ORIF STORE SUPPORT XABARI\n\nFoydalanuvchi: "+(customer.name||message.from?.first_name||"Noma’lum")+"\nTelegram: "+username+"\nID: "+chatId+"\n\n"+text+"\n\nJavob berish: /send "+chatId});
+    await telegram("sendMessage",{chat_id:ADMIN_TELEGRAM_ID,text:"📩 ORIF STORE SUPPORT XABARI\n\nFoydalanuvchi: "+(customer.name||message.from?.first_name||"Noma’lum")+"\nTelegram: "+username+"\nID: "+chatId+"\n\n"+text+"\n\nJavob berish: /admin → ✉️ Shaxsiy xabar → "+chatId});
     await redis("DEL",chatKey(chatId));
     return send(chatId,"Xabaringiz adminga yuborildi. Javob Telegram orqali keladi.",{reply_markup:{inline_keyboard:[[{text:"👤 Profilim",callback_data:"profile:home"}]]}});
   }
