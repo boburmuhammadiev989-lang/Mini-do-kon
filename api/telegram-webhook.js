@@ -106,7 +106,7 @@ async function begin(chatId, token) {
       return;
     }
   }
-  if (onboard.purpose === "quick_login") {
+  if (onboard.purpose === "quick_login" || onboard.purpose === "restore") {
     if (onboard.status !== "waiting") {
       await send(chatId, "Bu profilni tiklash havolasi allaqachon ishlatilgan. Saytda yangi kod so‘rang.");
       return;
@@ -125,7 +125,7 @@ async function begin(chatId, token) {
       const state = {
         token,
         step: "firstName",
-        mode: "quick_login",
+        mode: onboard.purpose,
         existingUser: user,
         profile: { ...profile },
         consent: { privacy: Boolean(profile.consent?.privacy), terms: Boolean(profile.consent?.terms) },
@@ -133,18 +133,13 @@ async function begin(chatId, token) {
         username: user.username || ""
       };
       await putState(chatId, state);
-      await updateOnboarding(token, { status: "collecting", telegramId, purpose: "quick_login" });
+      await updateOnboarding(token, { status: "collecting", telegramId, purpose: onboard.purpose });
       await send(chatId, "Hisobingiz topildi, lekin profil ma’lumotlari to‘liq emas. Kirishni davom ettirish uchun ularni to‘ldiring.\n\n1/7. Ismingizni kiriting:", { reply_markup: keyboard([]) });
       return;
     }
     await redis("DEL", chatKey(chatId));
-    const code = String(randomInt(0, 1000000)).padStart(6, "0");
-    const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, provider: "telegram" };
-    await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
-    await updateOnboarding(token, { status: "otp_sent", telegramId });
-    await send(chatId, "Orif Store’ga profilni tiklash kodingiz:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", {
-      reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] }
-    });
+    await updateOnboarding(token, { status: "authenticated", telegramId });
+    await send(chatId, "Telegram hisobingiz tasdiqlandi. Orif Store saytiga qayting — profilingizga avtomatik kirasiz.");
   }
   if (onboard.status !== "waiting") {
     await send(chatId, "Bu ro‘yxatdan o‘tish sessiyasi allaqachon ishlatilmoqda. Saytga qayting.");
@@ -186,12 +181,10 @@ async function finishProfile(chatId, state) {
     },
     createdAt: existing.createdAt || new Date().toISOString()
   };
-  const code = String(randomInt(0, 1000000)).padStart(6, "0");
-  const record = { hash: sha(code + env("SESSION_SECRET")), sentAt: Date.now(), attempts: 0, pendingUser: user, provider: "telegram" };
-  await redis("SET", otpKey("telegram:" + telegramId), JSON.stringify(record), "EX", 600);
-  await updateOnboarding(state.token, { status: "otp_sent", telegramId });
+  await redis("SET", userKey(telegramId), JSON.stringify(user));
+  await updateOnboarding(state.token, { status: "authenticated", telegramId });
   await putState(chatId, { ...state, step: "complete" });
-  await send(chatId, "Profilingiz saqlandi.\n\nOrif Store saytiga kiriting:\n\n" + code + "\n\nKod 10 daqiqa amal qiladi. Uni hech kimga bermang.", { reply_markup: { inline_keyboard: [[{ text: "📋 Kodni nusxalash", copy_text: { text: code } }]] } });
+  await send(chatId, "Profilingiz muvaffaqiyatli saqlandi. Orif Store saytiga qayting — hisobingizga avtomatik kirasiz.");
 }
 async function saveBotFeedback(chatId, rating, comment) {
   const key="orif:store:feedback",raw=await redis("GET",key),items=raw?JSON.parse(raw):[];
@@ -414,7 +407,7 @@ async function handleMessage(message) {
   if (state.step === "address") {
     if (text.length < 5 || text.length > 500) return send(chatId, "Manzil kamida 5 ta belgidan iborat bo‘lsin. Qayta kiriting:");
     profile.address = text; state.profile = profile; state.step = "location"; await putState(chatId, state);
-    return send(chatId, "GPS joylashuvini ham yuborishingiz mumkin (ixtiyoriy). Yoki «O‘tkazib yuborish» deb yozing.", { reply_markup: keyboard([[{ text: "Joylashuvni yuborish", request_location: true }], [{ text: "O‘tkazib yuborish" }]]) });
+    return send(chatId, "7/7. GPS joylashuvingizni yuborishingiz mumkin (ixtiyoriy). Yoki «O‘tkazib yuborish» deb yozing.", { reply_markup: keyboard([[{ text: "Joylashuvni yuborish", request_location: true }], [{ text: "O‘tkazib yuborish" }]]) });
   }
   if (state.step === "location") {
     if (message.location) {
@@ -423,13 +416,13 @@ async function handleMessage(message) {
       return send(chatId, "GPS ixtiyoriy. Joylashuv tugmasini bosing yoki «O‘tkazib yuborish» deb yozing.");
     }
     state.profile = profile;
-    if (state.mode === "quick_login" && state.consent?.privacy && state.consent?.terms) {
+    if ((state.mode === "quick_login" || state.mode === "restore") && state.consent?.privacy && state.consent?.terms) {
       await putState(chatId, state);
       await send(chatId, "Profil ma’lumotlari yangilandi. Kirish kodi tayyorlanmoqda…", { reply_markup: { remove_keyboard: true } });
       return finishProfile(chatId, state);
     }
     state.step = "consent"; await putState(chatId, state);
-    return send(chatId, "7/7. Quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\n\nMaxfiylik: " + site() + "/privacy\nFoydalanish shartlari: " + site() + "/terms", {
+    return send(chatId, "Profilni yaratishdan oldin quyidagi hujjatlarni o‘qing va ikkala rozilikni alohida bering:\n\nMaxfiylik: " + site() + "/privacy\nFoydalanish shartlari: " + site() + "/terms", {
       reply_markup: { inline_keyboard: [
         [{ text: "Maxfiylik siyosatiga roziman", callback_data: "consent:privacy" }],
         [{ text: "Foydalanish shartlariga roziman", callback_data: "consent:terms" }]
