@@ -119,6 +119,7 @@ async function sendCode(req, res, body) {
           hash: sha(code + env("SESSION_SECRET")),
           telegramId: match.telegramId,
           sentAt: Date.now(),
+          expiresAt: Date.now() + 180_000,
           attempts: 0
         }), "EX", 180);
       }
@@ -136,6 +137,10 @@ async function verifyCode(res, body) {
   const raw = await redis("GET", key);
   if (!raw) return json(res, 400, { error: "Kod topilmadi yoki muddati tugadi. Yangi kod so‘rang." });
   const record = JSON.parse(raw);
+  if (record.expiresAt && Date.now() > record.expiresAt) {
+    await redis("DEL", key);
+    return json(res, 400, { error: "Kod muddati tugadi. Yangi kod so‘rang." });
+  }
   if (record.attempts >= 5) {
     await redis("DEL", key);
     return json(res, 429, { error: "Urinishlar tugadi. Yangi kod so‘rang." });
@@ -144,7 +149,8 @@ async function verifyCode(res, body) {
   const expected = Buffer.from(String(record.hash || ""));
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
     record.attempts += 1;
-    await redis("SET", key, JSON.stringify(record), "EX", 180);
+    const remaining = record.expiresAt ? Math.max(1, Math.ceil((record.expiresAt - Date.now()) / 1000)) : 180;
+    await redis("SET", key, JSON.stringify(record), "EX", remaining);
     return json(res, 400, { error: "Kod noto‘g‘ri. Qayta tekshiring." });
   }
   const current = await redis("GET", userKey(record.telegramId));
