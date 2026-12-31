@@ -200,12 +200,6 @@ async function handleMessage(message) {
   if (!chatId || message.chat?.type !== "private") return;
   const text = String(message.text || "").trim();
   if (text === "🌐 Til / Language" || text === "/lang" || text === "/language") return languageMenu(chatId);
-  if (text === "/feedback_off") return setFeedbackReminder(chatId,false);
-  if (text === "/feedback_on") return setFeedbackReminder(chatId,true);
-  if (text === "/feedback" || text === "⭐ Baholash") {
-    await putState(chatId,{step:"feedback_rating",feedbackRating:0});
-    return send(chatId,"Orif Store xizmatini 1 dan 5 gacha baholang:",{reply_markup:{inline_keyboard:[[{text:"⭐",callback_data:"feedback:rating:1"},{text:"⭐⭐",callback_data:"feedback:rating:2"},{text:"⭐⭐⭐",callback_data:"feedback:rating:3"},{text:"⭐⭐⭐⭐",callback_data:"feedback:rating:4"},{text:"⭐⭐⭐⭐⭐",callback_data:"feedback:rating:5"}],[{text:"🔔 Har 2 kunda eslatma",callback_data:"feedback:reminders:on"},{text:"🔕 Eslatmani o‘chirish",callback_data:"feedback:reminders:off"}]]}});
-  }
 
   if (text === "/id") return send(chatId, "Sizning Telegram chat ID: " + chatId + "\nBu raqamni Orif Store admin paneli → Sozlamalar bo‘limiga kiriting.");
   if (text.startsWith("/start")) {
@@ -213,6 +207,12 @@ async function handleMessage(message) {
     return begin(chatId, token);
   }
   const state = await getState(chatId);
+  if(text==="/feedback_off")return setFeedbackReminder(chatId,false);
+  if(text==="/feedback_on")return setFeedbackReminder(chatId,true);
+  if((!state||state.step==="complete")&&(text==="/feedback"||text==="⭐ Baholash")){
+    await putState(chatId,{step:"feedback_rating",feedbackRating:0});
+    return send(chatId,"Orif Store xizmatini 1 dan 5 gacha baholang:",{reply_markup:{inline_keyboard:[[{text:"⭐",callback_data:"feedback:rating:1"},{text:"⭐⭐",callback_data:"feedback:rating:2"},{text:"⭐⭐⭐",callback_data:"feedback:rating:3"},{text:"⭐⭐⭐⭐",callback_data:"feedback:rating:4"},{text:"⭐⭐⭐⭐⭐",callback_data:"feedback:rating:5"}],[{text:"🔔 Har 2 kunda eslatma",callback_data:"feedback:reminders:on"},{text:"🔕 Eslatmani o‘chirish",callback_data:"feedback:reminders:off"}]]}});
+  }
   if(state?.step==="feedback_comment"){
     if(text.length>1200)return send(chatId,"Izoh 1200 belgidan oshmasin. Qayta yuboring.");
     await saveBotFeedback(chatId,Number(state.feedbackRating),text.toLowerCase()==="skip"||text.toLowerCase()==="o‘tkazib yuborish"?"":text);
