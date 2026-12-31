@@ -211,9 +211,10 @@ async function verifyOtp(res, body) {
 async function googleStart(req, res) {
   if (!env("GOOGLE_CLIENT_ID") || !env("GOOGLE_CLIENT_SECRET") || !site()) return json(res, 503, { error: "Google OAuth kalitlari sozlanmagan." });
   const state = randomBytes(24).toString("hex");
-  setCookie(res, "orif_oauth_state", state, 600, "/api/auth", "orif.store");
   const intent = new URL(req.url, site()).searchParams.get("intent") === "register" ? "register" : "login";
-  setCookie(res, "orif_oauth_intent", intent, 600, "/api/auth", "orif.store");
+  // Keep OAuth state and intent in one cookie. This avoids intermediary
+  // response-header handling collapsing multiple Set-Cookie values.
+  setCookie(res, "orif_oauth", state + "." + intent, 600, "/api/auth", "orif.store");
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
     client_id: env("GOOGLE_CLIENT_ID"),
@@ -229,10 +230,11 @@ async function googleStart(req, res) {
 }
 async function googleCallback(req, res) {
   const query = new URL(req.url, site()).searchParams;
-  const stateCookie = cookies(req).orif_oauth_state;
-  const intent = cookies(req).orif_oauth_intent || "login";
-  clearCookie(res, "orif_oauth_state", "/api/auth", "orif.store");
-  clearCookie(res, "orif_oauth_intent", "/api/auth", "orif.store");
+  const oauthParts = String(cookies(req).orif_oauth || "").split(".");
+  // Read the former two-cookie format as a backward-compatible fallback.
+  const stateCookie = oauthParts[0] || cookies(req).orif_oauth_state;
+  const intent = oauthParts[1] || cookies(req).orif_oauth_intent || "login";
+  // Legacy state/intent cookies are allowed to expire naturally.
   if (!stateCookie || query.get("state") !== stateCookie || !query.get("code")) {
     res.statusCode = 302; res.setHeader("Location", "/?auth_error=google"); return res.end();
   }

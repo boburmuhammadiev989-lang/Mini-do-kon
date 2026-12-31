@@ -30,7 +30,13 @@ function startWaitCountdown(){let left=60;const el=$("waitTimer");if(!el)return;
 async function pollTelegram(kind){
  try{
   const d=await request("telegram-status&token="+encodeURIComponent(telegramToken));
-  if(d.status==="otp_sent"){
+  if(d.status==="authenticated"){
+   stopPolling();
+   $("telegramPanel").hidden=true;
+   $("codePanel").hidden=true;
+   setMessage("Telegram hisobingiz tasdiqlandi. Orif Store profilingiz ochilmoqda…");
+   location.replace("/?auth=success");
+  } else if(d.status==="otp_sent"){
    stopPolling();showCode("telegram:"+d.telegramId);
    setMessage(kind==="quick"?"Telegram kodingiz yuborildi. 6 xonali kodni kiriting.":"Telegram botdagi ro‘yxatdan o‘tish tugadi. Bot yuborgan 6 xonali kodni kiriting.");
   } else if(d.status==="already_registered"){
@@ -47,6 +53,9 @@ async function pollTelegram(kind){
 }
 async function beginTelegramFlow(kind){
  const btn=$(kind==="register"?"telegramRegister":"telegramQuickLogin");
+ // Open a blank tab synchronously inside the click gesture so mobile browsers
+ // do not block the Telegram deep link after the network request completes.
+ const botWindow=window.open("about:blank","_blank");
  btn.disabled=true;
  $("telegramChoices").hidden=true;
  $("botLink").hidden=false;
@@ -56,6 +65,7 @@ async function beginTelegramFlow(kind){
   const d=await request(action,"POST",{});
   telegramToken=d.token;pollCount=0;
   $("botLink").href=d.botUrl;
+  if(botWindow&&!botWindow.closed)botWindow.location.href=d.botUrl;
   $("telegramPanel").hidden=false;
   $("copyStartCommand").hidden=false;
   $("startCommand").hidden=false;
@@ -71,6 +81,7 @@ async function beginTelegramFlow(kind){
    if(pollCount>300){stopPolling();setMessage("Kutish vaqti tugadi. Telegram orqali qayta urinib ko‘ring.",true);}
   },2000);
  }catch(e){
+  if(botWindow&&!botWindow.closed)botWindow.close();
   $("telegramChoices").hidden=false;
   $("botLink").hidden=true;
   setMessage(e.message,true);
