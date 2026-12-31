@@ -220,7 +220,7 @@ async function handleMessage(message) {
     return send(chatId,"Bahoyingiz uchun rahmat! Fikringiz Orif Store jamoasiga yuborildi.");
   }
   if (!state) {
-    return send(chatId, "Orif Store botiga xush kelibsiz! Tilni o‘zgartirish uchun 🌐 Til / Language tugmasini bosing. Do‘konga kirish: " + site(), { reply_markup: keyboard([[{text:"🛍 Do‘konni ochish",web_app:{url:site()}}]]) });
+    return send(chatId, "Orif Store botiga xush kelibsiz! Tilni o‘zgartirish uchun 🌐 Til / Language tugmasini bosing. Do‘konga kirish: " + site() + "\nBaholash uchun ⭐ Baholash tugmasini bosing yoki /feedback yozing.", { reply_markup: keyboard([[{text:"🛍 Do‘konni ochish",web_app:{url:site()}}],[{text:"⭐ Baholash"}]]) });
   }
   if (state.step === "complete") return send(chatId, "Tasdiqlash kodi yuborilgan. Kodni Orif Store saytiga kiriting.");
   const profile = state.profile || {};
