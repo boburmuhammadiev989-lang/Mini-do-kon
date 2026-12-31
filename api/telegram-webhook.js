@@ -337,9 +337,18 @@ async function handleMessage(message) {
     return send(chatId,"2/3 — Xabar matnini yozing. Matn rasm/video ostida ko‘rinadi.",{reply_markup:{inline_keyboard:[[{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
   }
   if (isBotAdmin(chatId) && state?.step === "admin_compose_text") {
-    if(!text||text.length>900)return send(chatId,"Matn bo‘sh bo‘lmasin va 900 belgidan oshmasin (Telegram media caption limiti).");
+    if(!text||text.length>700)return send(chatId,"Matn bo‘sh bo‘lmasin va 700 belgidan oshmasin (media preview uchun joy qoldiriladi).");
     state.message=text;state.step="admin_compose_button";await putState(chatId,state);
     return send(chatId,"3/3 — Tugma uchun «Tugma nomi | https://havola» formatida yuboring. Tugma kerak bo‘lmasa «O‘tkazib yuborish»ni bosing.",{reply_markup:{inline_keyboard:[[{text:"⏭ Tugmasiz davom etish",callback_data:"admin:skip-button"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}});
+  }
+  if (isBotAdmin(chatId) && state?.step === "admin_compose_edit_text") {
+    if(!text||text.length>700)return send(chatId,"Matn bo‘sh bo‘lmasin va 700 belgidan oshmasin.");
+    state.message=text;state.step="admin_compose_confirm";await putState(chatId,state);
+    const markup={inline_keyboard:[...(state.button?[[{text:state.button.text,url:state.button.url}]]:[]),[{text:"✏️ Matnni tahrirlash",callback_data:"admin:edit-text"}],[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};
+    const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon · "+(state.targetCount||0)+" ta chat":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";
+    if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});
+    if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});
+    return send(chatId,preview,{reply_markup:markup});
   }
   if (isBotAdmin(chatId) && state?.step === "admin_compose_button") {
     let button=null;
@@ -349,8 +358,10 @@ async function handleMessage(message) {
       button={text:bits[0].slice(0,50)||"Batafsil",url};
     }
     state.button=button;state.step="admin_compose_confirm";await putState(chatId,state);
-    const markup={inline_keyboard:[...(button?[[{text:button.text,url:button.url}]]:[]),[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};
-    const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";
+    const total=state.target==="broadcast"?(await scanRedisKeys("orif:user:telegram:*",1000)).filter(k=>k.slice("orif:user:telegram:".length)!==ADMIN_TELEGRAM_ID).length:1;
+    state.targetCount=total;await putState(chatId,state);
+    const markup={inline_keyboard:[...(button?[[{text:button.text,url:button.url}]]:[]),[{text:"✏️ Matnni tahrirlash",callback_data:"admin:edit-text"}],[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};
+    const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon · "+total+" ta chat":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";
     if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});
     if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});
     return send(chatId,preview,{reply_markup:markup});
@@ -439,8 +450,9 @@ async function handleCallback(query) {
       const state=await getState(chatId);
       if(!state)return send(chatId,"Xabar yaratish sessiyasi topilmadi.");
       if(action==="skip-media"&&state.step==="admin_compose_media"){state.media=null;state.step="admin_compose_text";await putState(chatId,state);return send(chatId,"2/3 — Xabar matnini yozing.",{reply_markup:{inline_keyboard:[[{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}})}
-      if(action==="skip-button"&&state.step==="admin_compose_button"){state.button=null;state.step="admin_compose_confirm";await putState(chatId,state);const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";const markup={inline_keyboard:[[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});return send(chatId,preview,{reply_markup:markup})}
+      if(action==="skip-button"&&state.step==="admin_compose_button"){state.button=null;state.step="admin_compose_confirm";await putState(chatId,state);const total=state.target==="broadcast"?(await scanRedisKeys("orif:user:telegram:*",1000)).filter(k=>k.slice("orif:user:telegram:".length)!==ADMIN_TELEGRAM_ID).length:1;state.targetCount=total;await putState(chatId,state);const preview="👁 XABAR KO‘RINISHI\n\n"+state.message+"\n\nQabul qiluvchi: "+(state.target==="broadcast"?"Ommaviy e’lon · "+total+" ta chat":"Telegram ID "+state.targetId)+"\n\nFaqat «📨 Yuborish»ni bossangiz jo‘natiladi.";const markup={inline_keyboard:[[{text:"✏️ Matnni tahrirlash",callback_data:"admin:edit-text"}],[{text:"📨 Yuborish",callback_data:"admin:confirm-send"},{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]};if(state.media?.type==="photo")return telegram("sendPhoto",{chat_id:chatId,photo:state.media.fileId,caption:preview,reply_markup:markup});if(state.media?.type==="video")return telegram("sendVideo",{chat_id:chatId,video:state.media.fileId,caption:preview,reply_markup:markup});return send(chatId,preview,{reply_markup:markup})}
     }
+    if(action==="edit-text"){const state=await getState(chatId);if(!state||state.step!=="admin_compose_confirm")return send(chatId,"Tahrirlash uchun xabar topilmadi.");state.step="admin_compose_edit_text";await putState(chatId,state);return send(chatId,"Yangi matnni yuboring. Qolgan media va tugma saqlanadi.",{reply_markup:{inline_keyboard:[[{text:"❌ Bekor qilish",callback_data:"admin:cancel-compose"}]]}})}
     if(action==="cancel-compose"){await redis("DEL",chatKey(chatId));return send(chatId,"Xabar yaratish bekor qilindi. Hech kimga xabar yuborilmadi.")}
     if(action==="confirm-send"){
       const state=await getState(chatId);
