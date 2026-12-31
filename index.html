@@ -254,8 +254,8 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>$("splash").classList.add("d
   ar:{eyebrow:"ORIF STORE · حملة العام الجديد",title:"كم تبقى حتى العام الجديد؟",subtitle:"استمتع بسحر الشتاء واستقبل العام الجديد مع Orif Store!",days:"يوم",hours:"ساعة",minutes:"دقيقة",seconds:"ثانية",share:"🎁 شارك مع الأصدقاء",notify:"🔔 تفعيل الإشعارات",note:"سيتم تفعيل زر التهنئة في 1 يناير.",ready:"عام جديد سعيد! شارك بطاقة التهنئة مع أصدقائك.",expired:"انتهت حملة العام الجديد.",shareTitle:"تهنئة العام الجديد من Orif Store",shareText:"عام جديد سعيد! أتمنى لك السعادة والنجاح والفرص الجديدة. تفضل بزيارة Orif Store:",notifyOk:"تم تفعيل الإشعارات.",notifyDenied:"لم يتم منح إذن الإشعارات.",cardTitle:"عام جديد سعيد!",cardText:"أتمنى أن يجلب لك العام الجديد الفرح والنجاح والفرص الرائعة!",telegram:"المشاركة عبر Telegram",email:"الإرسال عبر البريد الإلكتروني",copy:"نسخ الرابط",close:"إغلاق",notYet:"ستتوفر بطاقة التهنئة في 1 يناير."}
  };
  const $w=id=>document.getElementById(id);
- const campaignStart=new Date(2027,0,1,0,0,0,0);
- const campaignEnd=new Date(2027,0,2,0,0,0,0);
+ const campaignStart=new Date("2027-01-01T00:00:00+03:00");
+ const campaignEnd=new Date("2027-01-02T00:00:00+03:00");
  const storeUrl="https://www.orif.store/";
  let currentLang="uz";
  function words(){return winterCopy[currentLang]||winterCopy.uz}
