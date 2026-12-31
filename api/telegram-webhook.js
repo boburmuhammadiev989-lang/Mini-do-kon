@@ -223,7 +223,7 @@ async function finishProfile(chatId, state) {
   await redis("SET", userKey(telegramId), JSON.stringify(user));
   await updateOnboarding(state.token, { status: "authenticated", telegramId });
   await putState(chatId, { ...state, step: "complete" });
-  await send(chatId, "Profilingiz muvaffaqiyatli saqlandi. Orif Store saytiga qayting — hisobingizga avtomatik kirasiz.");
+  return showProfileDashboard(chatId, user);
 }
 async function saveBotFeedback(chatId, rating, comment) {
   const key="orif:store:feedback",raw=await redis("GET",key),items=raw?JSON.parse(raw):[];
