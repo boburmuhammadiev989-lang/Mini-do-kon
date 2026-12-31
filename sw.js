@@ -1,4 +1,4 @@
-const CACHE="orif-store-v4";
+const CACHE="orif-store-v5";
 const PRODUCT_CACHE="orif-store-products-v1";
 const CORE=["/","/register","/login","/delete-account","/about","/support","/privacy","/terms","/auth-page.js","/logo.svg","/muhammadiev.svg","/favicon-96.png","/og-image.svg","/manifest.webmanifest"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(CORE)).then(()=>self.skipWaiting())));
