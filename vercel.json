@@ -34,5 +34,11 @@
       "source": "/terms",
       "destination": "/terms.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/feedback-reminders",
+      "schedule": "0 10 * * *"
+    }
   ]
 }
