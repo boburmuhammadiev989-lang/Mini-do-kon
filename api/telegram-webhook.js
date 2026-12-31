@@ -74,6 +74,20 @@ async function updateOnboarding(token, patch) {
   await redis("SET", onboardKey(token), JSON.stringify({ ...current, ...patch }), "EX", 1800);
 }
 async function begin(chatId, token) {
+  if(token.startsWith("link_")){
+    const linkToken=token.slice(5);if(!/^[a-f0-9]{48}$/.test(linkToken))return send(chatId,"Telegram bog‘lash havolasi noto‘g‘ri.");
+    const linkRaw=await redis("GET","orif:tg:link:"+linkToken);if(!linkRaw)return send(chatId,"Bog‘lash havolasi eskirgan. Ilovadan yangi havola oling.");
+    const link=JSON.parse(linkRaw),identifier=String(link.identifier||"");
+    const accountKey=identifier.startsWith("telegram:")?userKey(identifier.slice(9)):"orif:user:"+Buffer.from(identifier.toLowerCase()).toString("base64url");
+    const accountRaw=await redis("GET",accountKey);if(!accountRaw)return send(chatId,"Orif Store hisobi topilmadi. Ilovaga qaytib qayta urinib ko‘ring.");
+    const user=JSON.parse(accountRaw),existingRaw=await redis("GET",userKey(chatId));
+    if(user.telegramId&&String(user.telegramId)!==String(chatId))return send(chatId,"Bu Orif Store hisobiga boshqa Telegram akkaunti bog‘langan.");
+    if(existingRaw){let linked;try{linked=JSON.parse(existingRaw)}catch{}if(linked&&linked.email&&user.email&&String(linked.email).toLowerCase()!==String(user.email).toLowerCase())return send(chatId,"Bu Telegram akkaunti boshqa Orif Store hisobiga allaqachon bog‘langan.");}
+    user.telegramId=String(chatId);user.telegramUsername=String((await redis("GET","orif:tg:username:"+chatId))||"");
+    user.profile=user.profile||{};user.profile.telegramConnectedAt=new Date().toISOString();user.profile.feedbackReminders=user.profile.feedbackReminders===true;
+    await redis("SET",accountKey,JSON.stringify(user));await redis("SET",userKey(chatId),JSON.stringify(user));await redis("DEL","orif:tg:link:"+linkToken);
+    return send(chatId,"Telegram hisobingiz Orif Store profilingizga muvaffaqiyatli bog‘landi. Avtomatik baholash eslatmalarini olishni xohlaysizmi?",{reply_markup:{inline_keyboard:[[{text:"🔔 Ha, har 2 kunda",callback_data:"feedback:reminders:on"},{text:"Hozircha yo‘q",callback_data:"feedback:reminders:off"}],[{text:"⭐ Hozir baholash",callback_data:"feedback:rating:5"}]]}});
+  }
   if (!/^[a-f0-9]{48}$/.test(token)) {
     await send(chatId, "Orif Store ro‘yxatdan o‘tishni saytdan boshlang: " + site());
     return;
