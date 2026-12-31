@@ -234,9 +234,7 @@ async function googleCallback(req, res) {
   // Read the former two-cookie format as a backward-compatible fallback.
   const stateCookie = oauthParts[0] || cookies(req).orif_oauth_state;
   const intent = oauthParts[1] || cookies(req).orif_oauth_intent || "login";
-  clearCookie(res, "orif_oauth", "/api/auth", "orif.store");
-  clearCookie(res, "orif_oauth_state", "/api/auth", "orif.store");
-  clearCookie(res, "orif_oauth_intent", "/api/auth", "orif.store");
+  // Legacy state/intent cookies are allowed to expire naturally.
   if (!stateCookie || query.get("state") !== stateCookie || !query.get("code")) {
     res.statusCode = 302; res.setHeader("Location", "/?auth_error=google"); return res.end();
   }
