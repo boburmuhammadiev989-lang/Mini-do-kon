@@ -273,7 +273,7 @@ export default async function handler(req,res){
     if(rawResult==="CANCELLED_FINAL")return json(res,409,{error:"Bekor qilingan buyurtmani qayta ochib bo‘lmaydi. Yangi buyurtma yarating."});
     const result=typeof rawResult==="string"?JSON.parse(rawResult):rawResult,updatedOrder=result.order,previous=result.previous;
     if(!result.same){await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+updatedOrder.id+"\n"+previous+" → "+updatedOrder.status);await notifyCustomer(updatedOrder.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+updatedOrder.id+"\nYangi holat: "+updatedOrder.status);}
-    return json(res,200,{order:o});
+    return json(res,200,{order:updatedOrder});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
   if(action==="admin-users"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});return json(res,200,{users:await scanUsers()})}
