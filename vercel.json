@@ -7,6 +7,10 @@
       "destination": "/api/admin-entry?key=:secret"
     },
     {
+      "source": "/commerce-admin",
+      "destination": "/commerce-admin.html"
+    },
+    {
       "source": "/delete-account",
       "destination": "/delete-account.html"
     },
