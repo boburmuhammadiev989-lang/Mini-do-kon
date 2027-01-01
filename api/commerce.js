@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual, randomUUID } from "node:crypto";
 
 const env = (key) => process.env[key] || "";
+const site = () => (env("SITE_URL") || "https://www.orif.store").replace(/\/$/, "");
 const b64 = (value) => Buffer.from(String(value)).toString("base64url");
 const clean = (value, max = 300) => String(value ?? "").trim().slice(0, max);
 const json = (res, status, data) => {
@@ -98,6 +99,8 @@ function calculateDiscount(promo, subtotal, currency) {
 
 export default async function handler(req, res) {
   try {
+    const origin = req.headers.origin;
+    if (origin && ![site(), "https://orif.store", "https://www.orif.store"].includes(origin)) return json(res, 403, { error: "So‘rov manbasi tasdiqlanmadi." });
     const current = session(req);
     const url = new URL(req.url, "https://www.orif.store");
     const action = url.searchParams.get("action") || "";
@@ -143,7 +146,7 @@ export default async function handler(req, res) {
       if (!productId || !Number.isInteger(rating) || rating < 1 || rating > 5) return json(res, 400, { error: "Mahsulot va 1–5 yulduzli baho kerak." });
       const item = (await products()).find((p) => p.id === productId);
       if (!item) return json(res, 404, { error: "Mahsulot topilmadi." });
-      const userOrders = (await orders()).filter((o) => o.user === current.sub && o.status !== "cancelled" && (o.items || []).some((line) => line.id === productId));
+      const userOrders = (await orders()).filter((o) => o.user === current.sub && (o.status === "completed" || o.paymentStatus === "paid") && (o.items || []).some((line) => line.id === productId));
       if (!userOrders.length) return json(res, 403, { error: "Sharh faqat xarid qilingan mahsulot uchun yoziladi." });
       const key = "orif:store:product_reviews:" + productId, all = await getJson(key, []);
       if (all.some((review) => review.user === current.sub)) return json(res, 409, { error: "Bu mahsulotga avval sharh yozgansiz." });
@@ -201,6 +204,7 @@ export default async function handler(req, res) {
       if (!Number.isFinite(subtotal) || subtotal < 0) return json(res, 400, { error: "Buyurtma summasi noto‘g‘ri." });
       const promo = (await getJson("orif:store:promotions", [])).find((p) => p.code === code);
       const result = calculateDiscount(promo, subtotal, currency);
+      if (result.valid && current && Array.isArray(promo?.usedBy) && promo.usedBy.includes(current.sub)) return json(res, 409, { error: "Bu promokoddan avval foydalangansiz." });
       return result.valid ? json(res, 200, result) : json(res, 400, { error: result.error });
     }
 
