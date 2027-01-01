@@ -69,3 +69,9 @@ html[dir="rtl"] .ramadan-campaign:after{right:auto;left:7%;transform:scaleX(-1) 
 @media(prefers-reduced-motion:reduce){.ramadan-campaign .ramadan-symbols{animation:none!important}body.ramadan-mode *,body.ramadan-mode *:before,body.ramadan-mode *:after{scroll-behavior:auto!important;transition-duration:.01ms!important}}
 
 body.ramadan-mode:before,body.ramadan-mode:after{content:none!important;display:none!important}
+
+body.ramadan-mode .panel,body.ramadan-mode .stat,body.ramadan-mode .login{background:#fffdf7;border-color:#e3ddca;box-shadow:0 12px 32px #254b3210}
+body.ramadan-mode .side{background:linear-gradient(155deg,#082b25,#105044 70%,#17634e)}
+body.ramadan-mode .side button.active,body.ramadan-mode .side button:hover,body.ramadan-mode .side a:hover{background:#ffffff20;color:#fff}
+body.ramadan-mode .tag{background:#e8eee6;color:#0b352d}
+body.ramadan-mode .field input,body.ramadan-mode .field textarea,body.ramadan-mode .field select{border-color:#dedacb;background:#fffdf8}
