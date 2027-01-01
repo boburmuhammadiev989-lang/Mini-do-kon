@@ -97,6 +97,29 @@ function calculateDiscount(promo, subtotal, currency) {
   return { valid: true, discount: Math.max(0, Math.min(subtotal, Math.round(discount * 100) / 100)), code: promo.code };
 }
 
+const ADJUST_INVENTORY_LUA = `
+local productsRaw = redis.call('GET', KEYS[1])
+local products = productsRaw and cjson.decode(productsRaw) or {}
+local movementsRaw = redis.call('GET', KEYS[2])
+local movements = movementsRaw and cjson.decode(movementsRaw) or {}
+local id = ARGV[1]
+local delta = tonumber(ARGV[2])
+local product = nil
+for _, item in ipairs(products) do if item.id == id then product = item break end end
+if not product then return 'PRODUCT_MISSING' end
+local before = math.max(0, math.floor(tonumber(product.stock) or 0))
+local after = before + delta
+if after < 0 then return 'INSUFFICIENT_STOCK' end
+product.stock = after
+product.updatedAt = ARGV[6]
+table.insert(movements, 1, {id = ARGV[5], productId = id, productName = product.name, delta = delta, before = before, after = after, reason = ARGV[3], admin = ARGV[4], createdAt = ARGV[6]})
+while #movements > 2000 do table.remove(movements) end
+redis.call('SET', KEYS[1], cjson.encode(products))
+redis.call('SET', KEYS[2], cjson.encode(movements))
+return cjson.encode({id = id, stock = after, before = before, delta = delta, name = product.name})
+`;
+
+
 export default async function handler(req, res) {
   try {
     const origin = req.headers.origin;
@@ -243,17 +266,13 @@ export default async function handler(req, res) {
       if (!await admin(req, res, current)) return;
       const id = clean(body.productId, 80), delta = Math.floor(Number(body.delta)), reason = clean(body.reason, 200);
       if (!id || !Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 100000 || !reason) return json(res, 400, { error: "Mahsulot, o‘zgarish miqdori va sababni kiriting." });
-      const list = await products(), product = list.find((p) => p.id === id);
-      if (!product) return json(res, 404, { error: "Mahsulot topilmadi." });
-      const before = Math.max(0, Number(product.stock) || 0), after = before + delta;
-      if (after < 0) return json(res, 409, { error: "Ombor qoldig‘i manfiy bo‘lishi mumkin emas." });
-      product.stock = after; product.updatedAt = new Date().toISOString();
-      await redis("SET", "orif:store:products", JSON.stringify(list));
-      const movements = await getJson("orif:store:inventory_movements", []);
-      movements.unshift({ id: randomUUID(), productId: id, productName: product.name, delta, before, after, reason, admin: current.sub, createdAt: new Date().toISOString() });
-      await redis("SET", "orif:store:inventory_movements", JSON.stringify(movements.slice(0, 2000)));
-      if (after <= 3 && after < before) await notifyAdmin("OMBOR OGOHLANTIRISH\n" + product.name + "\nQoldiq: " + after + " dona");
-      return json(res, 200, { ok: true, product: { id, stock: after } });
+      const updatedAt = new Date().toISOString();
+      const rawResult = await redis("EVAL", ADJUST_INVENTORY_LUA, "2", "orif:store:products", "orif:store:inventory_movements", id, String(delta), reason, current.sub, randomUUID(), updatedAt);
+      if (rawResult === "PRODUCT_MISSING") return json(res, 404, { error: "Mahsulot topilmadi." });
+      if (rawResult === "INSUFFICIENT_STOCK") return json(res, 409, { error: "Ombor qoldig‘i manfiy bo‘lishi mumkin emas." });
+      const result = typeof rawResult === "string" ? JSON.parse(rawResult) : rawResult;
+      if (result.delta < 0 && result.stock <= 3) await notifyAdmin("OMBOR OGOHLANTIRISH\\n" + result.name + "\\nQoldiq: " + result.stock + " dona");
+      return json(res, 200, { ok: true, product: { id, stock: result.stock } });
     }
 
     if (action === "analytics" && req.method === "GET") {
