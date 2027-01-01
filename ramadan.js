@@ -25,7 +25,7 @@ function renderLanguage(){
 }
 function mount(){
  if(!$("ramadanCampaign")){
-  const hero=document.querySelector("main .hero");if(!hero)return;
+  const hero=document.querySelector("main .hero");if(!hero){document.body.classList.add("ramadan-mode");const theme=document.querySelector('meta[name="theme-color"]');if(theme)theme.setAttribute("content","#0b352d");return;}
   const section=document.createElement("section");section.className="ramadan-campaign";section.id="ramadanCampaign";
   section.innerHTML=[
    '<div class="ramadan-topline"><span class="ramadan-symbols" aria-hidden="true">☾ ✦ 🏮</span><span data-rm="eyebrow"></span></div>',
