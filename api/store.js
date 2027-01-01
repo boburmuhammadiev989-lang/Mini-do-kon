@@ -99,10 +99,46 @@ export default async function handler(req,res){
    const profileRaw=await redis("GET",s.sub.startsWith("telegram:")?"orif:user:telegram:"+s.sub.slice(9):"orif:user:"+b64(s.sub.toLowerCase()));
    const user=profileRaw?JSON.parse(profileRaw):{};
    const id="OS-"+Date.now().toString(36).toUpperCase()+"-"+randomUUID().slice(0,5).toUpperCase();
-   const paymentMethod=body.paymentMethod==="card_online"?"card_online":"cash_on_delivery";const cfgRaw=await redis("GET","orif:store:payment_settings"),cfg=cfgRaw?JSON.parse(cfgRaw):{};if(paymentMethod==="card_online"&&cfg.cardPaymentsReady!==true)return json(res,409,{error:"Onlayn karta to‘lovi hali ulanmagan. Naqd to‘lovni tanlang."});const order={id,user:s.sub,name:clean(user.name||body.name,120),phone:clean(user.profile?.phone||body.phone,30),address:clean(user.profile?.address||body.address,500),items:orderLines,total:orderLines.reduce((n,x)=>n+x.price*x.quantity,0),currency:orderLines[0].currency,status:"new",paymentStatus:"unpaid",paymentMethod,createdAt:new Date().toISOString()};
+   const currency=orderLines[0].currency||"TRY";
+   if(orderLines.some(x=>(x.currency||"TRY")!==currency))return json(res,400,{error:"Bitta buyurtmada turli valyutadagi mahsulotlarni birlashtirib bo‘lmaydi."});
+   const subtotal=orderLines.reduce((n,x)=>n+x.price*x.quantity,0);
+   const promoCode=clean(body.promoCode,32).toUpperCase();
+   let discount=0,promo=null;
+   if(promoCode){
+    const promosRaw=await redis("GET","orif:store:promotions"),promos=promosRaw?JSON.parse(promosRaw):[];
+    promo=promos.find(x=>x.code===promoCode);
+    if(!promo||promo.active===false)return json(res,400,{error:"Promokod faol emas yoki topilmadi."});
+    const now=Date.now();
+    if(promo.startsAt&&now<Date.parse(promo.startsAt))return json(res,400,{error:"Promokod hali boshlanmagan."});
+    if(promo.endsAt&&now>Date.parse(promo.endsAt))return json(res,400,{error:"Promokod muddati tugagan."});
+    if(promo.currency&&promo.currency!==currency)return json(res,400,{error:"Promokod valyutasi mos emas."});
+    if(subtotal<Number(promo.minimumSubtotal||0))return json(res,400,{error:"Minimal buyurtma summasi bajarilmadi."});
+    if(Number(promo.usageLimit||0)>0&&Number(promo.usedCount||0)>=Number(promo.usageLimit))return json(res,409,{error:"Promokod foydalanish limiti tugagan."});
+    if(Array.isArray(promo.usedBy)&&promo.usedBy.includes(s.sub))return json(res,409,{error:"Bu promokoddan avval foydalangansiz."});
+    const rawDiscount=promo.type==="fixed"?Number(promo.value):subtotal*Number(promo.value)/100;
+    discount=Math.max(0,Math.min(subtotal,Math.round(rawDiscount*100)/100));
+   }
+   const country=clean(body.country,80),city=clean(body.city,80);
+   const deliveryRaw=await redis("GET","orif:store:delivery_settings"),deliveryCfg=deliveryRaw?JSON.parse(deliveryRaw):{zones:[],freeAbove:0,currency};
+   const zones=Array.isArray(deliveryCfg.zones)?deliveryCfg.zones:[];
+   let deliveryFee=0,deliveryEta=null;
+   if(zones.some(z=>z.active!==false)){
+    const zone=zones.find(z=>z.active!==false&&String(z.country||"").toLocaleLowerCase()===country.toLocaleLowerCase()&&(!z.city||String(z.city).toLocaleLowerCase()===city.toLocaleLowerCase()));
+    if(!zone)return json(res,400,{error:"Bu mamlakat yoki shahar uchun yetkazib berish tarifi mavjud emas."});
+    if((deliveryCfg.currency||"TRY")!==currency)return json(res,400,{error:"Yetkazib berish tarifi buyurtma valyutasiga mos emas."});
+    const free=Number(deliveryCfg.freeAbove)>0&&subtotal-discount>=Number(deliveryCfg.freeAbove);
+    deliveryFee=free?0:Number(zone.fee)||0;
+    deliveryEta={minDays:Number(zone.etaMinDays)||0,maxDays:Number(zone.etaMaxDays)||0};
+   }
+   const paymentMethod=body.paymentMethod==="card_online"?"card_online":"cash_on_delivery";const cfgRaw=await redis("GET","orif:store:payment_settings"),cfg=cfgRaw?JSON.parse(cfgRaw):{};if(paymentMethod==="card_online"&&cfg.cardPaymentsReady!==true)return json(res,409,{error:"Onlayn karta to‘lovi hali ulanmagan. Naqd to‘lovni tanlang."});
+   const order={id,user:s.sub,name:clean(user.name||body.name,120),phone:clean(user.profile?.phone||body.phone,30),address:clean(user.profile?.address||body.address,500),country,city,items:orderLines,subtotal,discount,promoCode:promoCode||null,deliveryFee,deliveryEta,total:Math.max(0,subtotal-discount+deliveryFee),currency,status:"new",paymentStatus:"unpaid",paymentMethod,createdAt:new Date().toISOString()};
    if(!order.name||!order.phone||!order.address)return json(res,400,{error:"Buyurtma uchun profilga ism, telefon va manzil kiriting."});
    const old=await redis("GET","orif:store:orders"),orders=old?JSON.parse(old):[];orders.unshift(order);await redis("SET","orif:store:orders",JSON.stringify(orders));
-   for(const line of orderLines){const p=products.find(x=>x.id===line.id);p.stock=Math.max(0,p.stock-line.quantity)}await saveProducts(products);await notifyAdmin("YANGI BUYURTMA\n"+order.id+"\n"+order.name+"\n"+order.phone+"\n"+order.address+"\n"+order.items.map(x=>x.name+" x "+x.quantity).join("\n")+"\nJami: "+order.total+" "+order.currency+"\nTo‘lov: "+order.paymentMethod);
+   for(const line of orderLines){const p=products.find(x=>x.id===line.id);p.stock=Math.max(0,p.stock-line.quantity)}await saveProducts(products);
+   if(promo){const promosRaw=await redis("GET","orif:store:promotions"),promos=promosRaw?JSON.parse(promosRaw):[],idx=promos.findIndex(x=>x.code===promoCode);if(idx>=0){promos[idx].usedCount=(Number(promos[idx].usedCount)||0)+1;promos[idx].usedBy=Array.isArray(promos[idx].usedBy)?promos[idx].usedBy.concat(s.sub):[s.sub];await redis("SET","orif:store:promotions",JSON.stringify(promos));}}
+   await redis("SET","orif:store:order_events:"+id,JSON.stringify([{status:"new",note:"Buyurtma yaratildi",at:order.createdAt,by:"system"}]));
+   const amountText="Oraliq summa: "+subtotal+" "+currency+"\\nChegirma: "+discount+" "+currency+"\\nYetkazib berish: "+deliveryFee+" "+currency;
+   await notifyAdmin("YANGI BUYURTMA\\n"+order.id+"\\n"+order.name+"\\n"+order.phone+"\\n"+order.address+"\\n"+order.items.map(x=>x.name+" x "+x.quantity).join("\\n")+"\\n"+amountText+"\\nJami: "+order.total+" "+order.currency+"\\nTo‘lov: "+order.paymentMethod);
    return json(res,201,{order});
   }
   if(action==="orders"&&req.method==="GET"){
@@ -112,7 +148,7 @@ export default async function handler(req,res){
   if(action==="order-status"&&req.method==="PATCH"){
    if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});
    const raw=await redis("GET","orif:store:orders"),orders=raw?JSON.parse(raw):[],o=orders.find(x=>x.id===clean(body.id,80));
-   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});const previous=o.status;o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);return json(res,200,{order:o});
+   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});const previous=o.status;if(previous===body.status)return json(res,200,{order:o});o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));const eventKey="orif:store:order_events:"+o.id,eventsRaw=await redis("GET",eventKey),events=eventsRaw?JSON.parse(eventsRaw):[];events.push({status:o.status,previous,note:"Buyurtma holati yangilandi",at:o.updatedAt,by:s.sub});await redis("SET",eventKey,JSON.stringify(events.slice(-100)));await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\\n"+o.id+"\\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\\nBuyurtma: "+o.id+"\\nYangi holat: "+o.status);return json(res,200,{order:o});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
   if(action==="admin-users"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});return json(res,200,{users:await scanUsers()})}
