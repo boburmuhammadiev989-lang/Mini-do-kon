@@ -31,6 +31,123 @@ function adminUnlocked(req,current){
  try{const p=JSON.parse(Buffer.from(payload,"base64url").toString());return p.scope==="admin"&&p.sub===current.sub&&p.exp>Date.now()/1000&&isAdmin(p.sub)}catch{return false}
 }
 async function allProducts(){const raw=await redis("GET","orif:store:products");return raw?JSON.parse(raw):[]}
+
+
+const UPDATE_ORDER_STATUS_LUA = `
+local ordersRaw = redis.call('GET', KEYS[1])
+local orders = ordersRaw and cjson.decode(ordersRaw) or {}
+local productsRaw = redis.call('GET', KEYS[2])
+local products = productsRaw and cjson.decode(productsRaw) or {}
+local order = nil
+for _, item in ipairs(orders) do if item.id == ARGV[1] then order = item break end end
+if not order then return 'ORDER_MISSING' end
+local previous = order.status
+local nextStatus = ARGV[2]
+if previous == nextStatus then return cjson.encode({same = true, order = order, previous = previous}) end
+if previous == 'cancelled' and nextStatus ~= 'cancelled' then return 'CANCELLED_FINAL' end
+if nextStatus == 'cancelled' and previous ~= 'cancelled' and not order.stockRestoredAt then
+  for _, line in ipairs(order.items or {}) do
+    for _, product in ipairs(products) do
+      if product.id == line.id then product.stock = math.max(0, math.floor(tonumber(product.stock) or 0) + math.floor(tonumber(line.quantity) or 0)) break end
+    end
+  end
+  order.stockRestoredAt = ARGV[3]
+  redis.call('SET', KEYS[2], cjson.encode(products))
+end
+order.status = nextStatus
+order.updatedAt = ARGV[3]
+redis.call('SET', KEYS[1], cjson.encode(orders))
+local eventsRaw = redis.call('GET', KEYS[3])
+local events = eventsRaw and cjson.decode(eventsRaw) or {}
+table.insert(events, {status = nextStatus, previous = previous, note = 'Buyurtma holati yangilandi', at = ARGV[3], by = ARGV[4]})
+while #events > 100 do table.remove(events, 1) end
+redis.call('SET', KEYS[3], cjson.encode(events))
+return cjson.encode({same = false, order = order, previous = previous})
+`;
+
+const COMMIT_ORDER_LUA = `
+local productsRaw = redis.call('GET', KEYS[1])
+local products = productsRaw and cjson.decode(productsRaw) or {}
+local ordersRaw = redis.call('GET', KEYS[2])
+local orders = ordersRaw and cjson.decode(ordersRaw) or {}
+local order = cjson.decode(ARGV[1])
+for _, existing in ipairs(orders) do
+  if existing.id == order.id then return 'ORDER_EXISTS' end
+end
+for _, line in ipairs(order.items or {}) do
+  local found = false
+  for _, product in ipairs(products) do
+    if product.id == line.id and product.active ~= false then
+      found = true
+      local stock = math.floor(tonumber(product.stock) or 0)
+      local quantity = math.floor(tonumber(line.quantity) or 0)
+      if tonumber(product.price) ~= tonumber(line.price) or (product.currency or 'TRY') ~= (line.currency or 'TRY') then return 'PRODUCT_CHANGED' end
+      if quantity < 1 or stock < quantity then return 'OUT_OF_STOCK' end
+      product.stock = stock - quantity
+      break
+    end
+  end
+  if not found then return 'PRODUCT_MISSING' end
+end
+local discount = 0
+local updatedPromos = nil
+local promoCode = ARGV[2]
+if promoCode ~= '' then
+  local promoRaw = redis.call('GET', KEYS[3])
+  local promos = promoRaw and cjson.decode(promoRaw) or {}
+  local promo = nil
+  for _, candidate in ipairs(promos) do if candidate.code == promoCode then promo = candidate break end end
+  if not promo or promo.active == false then return 'PROMO_INVALID' end
+  local nowIso = ARGV[4]
+  if promo.startsAt and promo.startsAt ~= cjson.null and nowIso < promo.startsAt then return 'PROMO_INVALID' end
+  if promo.endsAt and promo.endsAt ~= cjson.null and nowIso > promo.endsAt then return 'PROMO_INVALID' end
+  if promo.currency and promo.currency ~= order.currency then return 'PROMO_INVALID' end
+  if tonumber(order.subtotal) < (tonumber(promo.minimumSubtotal) or 0) then return 'PROMO_INVALID' end
+  local limit = tonumber(promo.usageLimit) or 0
+  if limit > 0 and (tonumber(promo.usedCount) or 0) >= limit then return 'PROMO_INVALID' end
+  local usedBy = promo.usedBy or {}
+  for _, user in ipairs(usedBy) do if user == ARGV[3] then return 'PROMO_INVALID' end end
+  local rawDiscount
+  if promo.type == 'fixed' then rawDiscount = tonumber(promo.value) or 0
+  else rawDiscount = (tonumber(order.subtotal) or 0) * (tonumber(promo.value) or 0) / 100 end
+  discount = math.floor(math.min(tonumber(order.subtotal) or 0, math.max(0, rawDiscount)) * 100 + 0.5) / 100
+  if math.abs(discount - (tonumber(order.discount) or 0)) > 0.009 then return 'PROMO_CHANGED' end
+  promo.usedCount = (tonumber(promo.usedCount) or 0) + 1
+  table.insert(usedBy, ARGV[3])
+  promo.usedBy = usedBy
+  updatedPromos = promos
+else
+  if (tonumber(order.discount) or 0) ~= 0 then return 'PROMO_CHANGED' end
+end
+local deliveryRaw = redis.call('GET', KEYS[5])
+local delivery = deliveryRaw and cjson.decode(deliveryRaw) or {zones = {}, freeAbove = 0, currency = order.currency}
+local zones = delivery.zones or {}
+local hasActive = false
+local selected = nil
+for _, zone in ipairs(zones) do
+  if zone.active ~= false then
+    hasActive = true
+    if string.lower(tostring(zone.country or '')) == string.lower(tostring(order.country or '')) and (not zone.city or zone.city == cjson.null or zone.city == '' or string.lower(tostring(zone.city)) == string.lower(tostring(order.city or ''))) then selected = zone break end
+  end
+end
+local fee = 0
+if hasActive then
+  if not selected or (delivery.currency or 'TRY') ~= order.currency then return 'DELIVERY_CHANGED' end
+  local freeAbove = tonumber(delivery.freeAbove) or 0
+  if not (freeAbove > 0 and (tonumber(order.subtotal) or 0) - discount >= freeAbove) then fee = tonumber(selected.fee) or 0 end
+end
+if math.abs(fee - (tonumber(order.deliveryFee) or 0)) > 0.009 then return 'DELIVERY_CHANGED' end
+order.discount = discount
+order.total = math.max(0, (tonumber(order.subtotal) or 0) - discount + fee)
+local event = {status = 'new', note = 'Buyurtma yaratildi', at = order.createdAt, by = 'system'}
+table.insert(orders, 1, order)
+if updatedPromos then redis.call('SET', KEYS[3], cjson.encode(updatedPromos)) end
+redis.call('SET', KEYS[1], cjson.encode(products))
+redis.call('SET', KEYS[2], cjson.encode(orders))
+redis.call('SET', KEYS[4], cjson.encode({event}))
+return 'OK'
+`;
+
 async function saveProducts(a){await redis("SET","orif:store:products",JSON.stringify(a))}
 async function notifyAdmin(message){
  try{const chat=env('ADMIN_TELEGRAM_CHAT_ID')||env('ADMIN_CHAT_ID')||await redis('GET','orif:store:admin_chat_id');if(!chat||!env('BOT_TOKEN'))return false;const r=await fetch('https://api.telegram.org/bot'+env('BOT_TOKEN')+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:chat,text:message,disable_web_page_preview:true})});return r.ok}catch{return false}
@@ -99,10 +216,47 @@ export default async function handler(req,res){
    const profileRaw=await redis("GET",s.sub.startsWith("telegram:")?"orif:user:telegram:"+s.sub.slice(9):"orif:user:"+b64(s.sub.toLowerCase()));
    const user=profileRaw?JSON.parse(profileRaw):{};
    const id="OS-"+Date.now().toString(36).toUpperCase()+"-"+randomUUID().slice(0,5).toUpperCase();
-   const paymentMethod=body.paymentMethod==="card_online"?"card_online":"cash_on_delivery";const cfgRaw=await redis("GET","orif:store:payment_settings"),cfg=cfgRaw?JSON.parse(cfgRaw):{};if(paymentMethod==="card_online"&&cfg.cardPaymentsReady!==true)return json(res,409,{error:"Onlayn karta to‘lovi hali ulanmagan. Naqd to‘lovni tanlang."});const order={id,user:s.sub,name:clean(user.name||body.name,120),phone:clean(user.profile?.phone||body.phone,30),address:clean(user.profile?.address||body.address,500),items:orderLines,total:orderLines.reduce((n,x)=>n+x.price*x.quantity,0),currency:orderLines[0].currency,status:"new",paymentStatus:"unpaid",paymentMethod,createdAt:new Date().toISOString()};
+   const currency=orderLines[0].currency||"TRY";
+   if(orderLines.some(x=>(x.currency||"TRY")!==currency))return json(res,400,{error:"Bitta buyurtmada turli valyutadagi mahsulotlarni birlashtirib bo‘lmaydi."});
+   const subtotal=orderLines.reduce((n,x)=>n+x.price*x.quantity,0);
+   const promoCode=clean(body.promoCode,32).toUpperCase();
+   let discount=0,promo=null;
+   if(promoCode){
+    const promosRaw=await redis("GET","orif:store:promotions"),promos=promosRaw?JSON.parse(promosRaw):[];
+    promo=promos.find(x=>x.code===promoCode);
+    if(!promo||promo.active===false)return json(res,400,{error:"Promokod faol emas yoki topilmadi."});
+    const now=Date.now();
+    if(promo.startsAt&&now<Date.parse(promo.startsAt))return json(res,400,{error:"Promokod hali boshlanmagan."});
+    if(promo.endsAt&&now>Date.parse(promo.endsAt))return json(res,400,{error:"Promokod muddati tugagan."});
+    if(promo.currency&&promo.currency!==currency)return json(res,400,{error:"Promokod valyutasi mos emas."});
+    if(subtotal<Number(promo.minimumSubtotal||0))return json(res,400,{error:"Minimal buyurtma summasi bajarilmadi."});
+    if(Number(promo.usageLimit||0)>0&&Number(promo.usedCount||0)>=Number(promo.usageLimit))return json(res,409,{error:"Promokod foydalanish limiti tugagan."});
+    if(Array.isArray(promo.usedBy)&&promo.usedBy.includes(s.sub))return json(res,409,{error:"Bu promokoddan avval foydalangansiz."});
+    const rawDiscount=promo.type==="fixed"?Number(promo.value):subtotal*Number(promo.value)/100;
+    discount=Math.max(0,Math.min(subtotal,Math.round(rawDiscount*100)/100));
+   }
+   const country=clean(body.country,80),city=clean(body.city,80);
+   const deliveryRaw=await redis("GET","orif:store:delivery_settings"),deliveryCfg=deliveryRaw?JSON.parse(deliveryRaw):{zones:[],freeAbove:0,currency};
+   const zones=Array.isArray(deliveryCfg.zones)?deliveryCfg.zones:[];
+   let deliveryFee=0,deliveryEta=null;
+   if(zones.some(z=>z.active!==false)){
+    const zone=zones.find(z=>z.active!==false&&String(z.country||"").toLocaleLowerCase()===country.toLocaleLowerCase()&&(!z.city||String(z.city).toLocaleLowerCase()===city.toLocaleLowerCase()));
+    if(!zone)return json(res,400,{error:"Bu mamlakat yoki shahar uchun yetkazib berish tarifi mavjud emas."});
+    if((deliveryCfg.currency||"TRY")!==currency)return json(res,400,{error:"Yetkazib berish tarifi buyurtma valyutasiga mos emas."});
+    const free=Number(deliveryCfg.freeAbove)>0&&subtotal-discount>=Number(deliveryCfg.freeAbove);
+    deliveryFee=free?0:Number(zone.fee)||0;
+    deliveryEta={minDays:Number(zone.etaMinDays)||0,maxDays:Number(zone.etaMaxDays)||0};
+   }
+   const paymentMethod=body.paymentMethod==="card_online"?"card_online":"cash_on_delivery";const cfgRaw=await redis("GET","orif:store:payment_settings"),cfg=cfgRaw?JSON.parse(cfgRaw):{};if(paymentMethod==="card_online"&&cfg.cardPaymentsReady!==true)return json(res,409,{error:"Onlayn karta to‘lovi hali ulanmagan. Naqd to‘lovni tanlang."});
+   const order={id,user:s.sub,name:clean(user.name||body.name,120),phone:clean(user.profile?.phone||body.phone,30),address:clean(user.profile?.address||body.address,500),country,city,items:orderLines,subtotal,discount,promoCode:promoCode||null,deliveryFee,deliveryEta,total:Math.max(0,subtotal-discount+deliveryFee),currency,status:"new",paymentStatus:"unpaid",paymentMethod,createdAt:new Date().toISOString()};
    if(!order.name||!order.phone||!order.address)return json(res,400,{error:"Buyurtma uchun profilga ism, telefon va manzil kiriting."});
-   const old=await redis("GET","orif:store:orders"),orders=old?JSON.parse(old):[];orders.unshift(order);await redis("SET","orif:store:orders",JSON.stringify(orders));
-   for(const line of orderLines){const p=products.find(x=>x.id===line.id);p.stock=Math.max(0,p.stock-line.quantity)}await saveProducts(products);await notifyAdmin("YANGI BUYURTMA\n"+order.id+"\n"+order.name+"\n"+order.phone+"\n"+order.address+"\n"+order.items.map(x=>x.name+" x "+x.quantity).join("\n")+"\nJami: "+order.total+" "+order.currency+"\nTo‘lov: "+order.paymentMethod);
+   const committed=await redis("EVAL",COMMIT_ORDER_LUA,"5","orif:store:products","orif:store:orders","orif:store:promotions","orif:store:order_events:"+id,"orif:store:delivery_settings",JSON.stringify(order),promoCode,s.sub,new Date().toISOString());
+   if(committed!=="OK"){
+    const messages={OUT_OF_STOCK:"Mahsulot qoldig‘i buyurtma berish vaqtida o‘zgardi. Savatchani yangilang.",PRODUCT_CHANGED:"Mahsulot narxi yoki valyutasi o‘zgardi. Buyurtmani qayta tekshiring.",PRODUCT_MISSING:"Mahsulot endi mavjud emas.",PROMO_INVALID:"Promokod limiti yoki shartlari o‘zgardi. Promokodni qayta tekshiring.",PROMO_CHANGED:"Promokod chegirmasi o‘zgardi. Buyurtmani qayta hisoblang.",DELIVERY_CHANGED:"Yetkazib berish tarifi o‘zgardi. Manzil va summani qayta tekshiring.",ORDER_EXISTS:"Bu buyurtma avval qayd etilgan."};
+    return json(res,committed==="OUT_OF_STOCK"||committed==="PRODUCT_CHANGED"||committed==="DELIVERY_CHANGED"||committed==="PROMO_CHANGED"?409:400,{error:messages[committed]||"Buyurtmani xavfsiz saqlash imkoni bo‘lmadi."});
+   }
+   const amountText="Oraliq summa: "+subtotal+" "+currency+"\nChegirma: "+discount+" "+currency+"\nYetkazib berish: "+deliveryFee+" "+currency;
+   await notifyAdmin("YANGI BUYURTMA\n"+order.id+"\n"+order.name+"\n"+order.phone+"\n"+order.address+"\n"+order.items.map(x=>x.name+" x "+x.quantity).join("\n")+"\n"+amountText+"\nJami: "+order.total+" "+order.currency+"\nTo‘lov: "+order.paymentMethod);
    return json(res,201,{order});
   }
   if(action==="orders"&&req.method==="GET"){
@@ -112,7 +266,14 @@ export default async function handler(req,res){
   if(action==="order-status"&&req.method==="PATCH"){
    if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});
    const raw=await redis("GET","orif:store:orders"),orders=raw?JSON.parse(raw):[],o=orders.find(x=>x.id===clean(body.id,80));
-   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});const previous=o.status;o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);return json(res,200,{order:o});
+    const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});
+    const id=clean(body.id,80),updatedAt=new Date().toISOString();
+    const rawResult=await redis("EVAL",UPDATE_ORDER_STATUS_LUA,"3","orif:store:orders","orif:store:products","orif:store:order_events:"+id,id,body.status,updatedAt,s.sub);
+    if(rawResult==="ORDER_MISSING")return json(res,404,{error:"Buyurtma topilmadi."});
+    if(rawResult==="CANCELLED_FINAL")return json(res,409,{error:"Bekor qilingan buyurtmani qayta ochib bo‘lmaydi. Yangi buyurtma yarating."});
+    const result=typeof rawResult==="string"?JSON.parse(rawResult):rawResult,updatedOrder=result.order,previous=result.previous;
+    if(!result.same){await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+updatedOrder.id+"\n"+previous+" → "+updatedOrder.status);await notifyCustomer(updatedOrder.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+updatedOrder.id+"\nYangi holat: "+updatedOrder.status);}
+    return json(res,200,{order:updatedOrder});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
   if(action==="admin-users"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});return json(res,200,{users:await scanUsers()})}
