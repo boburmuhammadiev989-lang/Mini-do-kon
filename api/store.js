@@ -271,8 +271,8 @@ export default async function handler(req,res){
     const rawResult=await redis("EVAL",UPDATE_ORDER_STATUS_LUA,"3","orif:store:orders","orif:store:products","orif:store:order_events:"+id,id,body.status,updatedAt,s.sub);
     if(rawResult==="ORDER_MISSING")return json(res,404,{error:"Buyurtma topilmadi."});
     if(rawResult==="CANCELLED_FINAL")return json(res,409,{error:"Bekor qilingan buyurtmani qayta ochib bo‘lmaydi. Yangi buyurtma yarating."});
-    const result=typeof rawResult==="string"?JSON.parse(rawResult):rawResult,o=result.order,previous=result.previous;
-    if(!result.same){await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);}
+    const result=typeof rawResult==="string"?JSON.parse(rawResult):rawResult,updatedOrder=result.order,previous=result.previous;
+    if(!result.same){await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+updatedOrder.id+"\n"+previous+" → "+updatedOrder.status);await notifyCustomer(updatedOrder.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+updatedOrder.id+"\nYangi holat: "+updatedOrder.status);}
     return json(res,200,{order:o});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
