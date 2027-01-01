@@ -1,0 +1,69 @@
+
+/* Orif Store Ramadan 1448 / 2027 seasonal layer */
+:root{--rm-emerald:#0b352d;--rm-emerald-2:#145343;--rm-gold:#e7c77a;--rm-cream:#fbf8ef;--rm-ink:#182b26;--rm-muted:#64756d}
+body.ramadan-mode{color:var(--rm-ink);background:radial-gradient(ellipse at 8% 8%,#e8dfc4 0,transparent 26%),radial-gradient(ellipse at 96% 40%,#d8e9dd 0,transparent 28%),linear-gradient(180deg,#f5f2e8 0%,#fbfaf5 48%,#eef4ee 100%)}
+body.ramadan-mode header{background:#fbfaf2ef;border-bottom:1px solid #d8d0bb;box-shadow:0 7px 25px #153e2b0b}
+body.ramadan-mode .brand{color:var(--rm-emerald)}body.ramadan-mode .brand em{color:var(--rm-gold)}
+body.ramadan-mode .hero{background:radial-gradient(circle at 82% 28%,#e6cc8b25 0 3%,transparent 22%),linear-gradient(118deg,#082b25 0%,#105044 57%,#1c7058 100%);border:1px solid #b99b5b;box-shadow:0 22px 65px #0b352d26}
+body.ramadan-mode .hero:before{content:"☾  ✦  ✧";position:absolute;right:7%;top:18px;color:#f3dfaa;font-size:clamp(22px,3vw,34px);letter-spacing:13px;opacity:.9;z-index:2;pointer-events:none}
+body.ramadan-mode .hero:after{border-color:#ead7a455;box-shadow:0 0 0 40px #ead7a40d,0 0 0 90px #ead7a408}
+body.ramadan-mode .hero .eyebrow{color:#f1d99b}body.ramadan-mode .hero p{color:#e1eee5}
+body.ramadan-mode .hero .btn.red{background:#d7b66b;border-color:#d7b66b;color:#17352b}
+body.ramadan-mode .hero .btn.outline{background:#ffffff12;border-color:#ffffff55;color:#fff}
+body.ramadan-mode .btn{background:var(--rm-emerald);border-color:var(--rm-emerald)}
+body.ramadan-mode .btn.red{background:#b58a3c;border-color:#b58a3c;color:#fff}
+body.ramadan-mode .btn.light{background:#e9efe8;border-color:#d8e4d8;color:var(--rm-emerald)}
+body.ramadan-mode .btn.outline{background:#fff;color:var(--rm-emerald);border-color:#d7ddcf}
+body.ramadan-mode .iconbtn,body.ramadan-mode .select,body.ramadan-mode .field{border-color:#dedacb;background:#fffdf8;color:var(--rm-ink)}
+body.ramadan-mode .field:focus,body.ramadan-mode .select:focus{outline:2px solid #c9a85e;outline-offset:1px}
+body.ramadan-mode .count{background:#b58a3c}
+body.ramadan-mode .follow,body.ramadan-mode .product,body.ramadan-mode .empty,body.ramadan-mode .ad-slot,body.ramadan-mode .admin-stat,body.ramadan-mode .auth-promo,body.ramadan-mode .social-grid a{background:linear-gradient(145deg,#fffefa,#f7f6ed);border-color:#e3ddca;box-shadow:0 12px 32px #254b3210}
+body.ramadan-mode .product-cat{color:#a57b32}body.ramadan-mode .price{color:var(--rm-emerald)}
+body.ramadan-mode .chip{background:#fffdf7;border-color:#e2dccb;color:#53665b}
+body.ramadan-mode .chip.active{background:var(--rm-emerald);border-color:var(--rm-emerald);color:#fff}
+body.ramadan-mode footer{background:linear-gradient(125deg,#082b25,#105044 62%,#1c7058);border-top:1px solid #c9ad70;color:#f3ead4}
+body.ramadan-mode footer small{color:#d8dfcf}
+body.ramadan-mode .bottom-nav{background:#fffdf3f5;border-color:#ded6c2;box-shadow:0 12px 40px #173d2c25}
+body.ramadan-mode .bottom-nav button{color:#63736a}body.ramadan-mode .bottom-nav button.active{background:#e7eee5;color:var(--rm-emerald)}
+body.ramadan-mode .modal{background:#fffdf7;border:1px solid #e5dcc5}body.ramadan-mode .modal-head h2{color:var(--rm-emerald)}
+body.ramadan-mode .tab{background:#eef1e9;color:var(--rm-emerald)}body.ramadan-mode .tab.active{background:var(--rm-emerald);color:#fff}
+body.ramadan-mode .status{background:#e8eee6;color:var(--rm-emerald)}body.ramadan-mode .toast{background:var(--rm-emerald)}
+body.ramadan-mode .ad-slot{background:linear-gradient(110deg,#fffdf7,#f2f4e9)}body.ramadan-mode .ad-slot strong{color:var(--rm-emerald)}
+body.ramadan-mode #newYearCampaign,body.ramadan-mode .santa-float,body.ramadan-mode .winter-snow,body.ramadan-mode #santaGreetingOverlay,body.ramadan-mode .winter-campaign{display:none!important}
+.ramadan-campaign{position:relative;isolation:isolate;overflow:hidden;margin:24px auto 30px;padding:clamp(22px,4vw,42px);border:1px solid #c6a765;border-radius:28px;color:#fff;background:radial-gradient(circle at 12% 96%,#b9914a28 0,transparent 34%),radial-gradient(circle at 92% 8%,#e8d49b22 0,transparent 25%),linear-gradient(125deg,#082b25 0%,#104b3d 56%,#17634e 100%);box-shadow:0 24px 70px #103c2c2c}
+.ramadan-campaign:before{content:"";position:absolute;z-index:-1;right:-90px;top:-150px;width:350px;height:350px;border:1px solid #ead8a655;border-radius:50%;box-shadow:0 0 0 30px #ead8a40c,0 0 0 70px #ead8a408,0 0 0 110px #ead8a405}
+.ramadan-campaign:after{content:"☾";position:absolute;z-index:-1;right:7%;bottom:-62px;color:#f1d99b;font-size:clamp(150px,24vw,280px);opacity:.13;line-height:1;transform:rotate(-15deg);pointer-events:none}
+.ramadan-topline{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:#f0dca9;font-size:12px;font-weight:900;letter-spacing:2px}
+.ramadan-symbols{font-size:clamp(26px,4vw,42px);letter-spacing:5px}
+.ramadan-campaign h2{font-size:clamp(29px,5vw,49px);line-height:1.06;letter-spacing:-1.5px;margin:13px 0 8px;color:#fff}
+.ramadan-campaign>p{max-width:700px;color:#e1eee4;font-size:15px;margin:0 0 18px}
+.ramadan-stage{display:inline-flex;align-items:center;gap:8px;margin:7px 0 5px;padding:7px 12px;border:1px solid #ead8a655;border-radius:30px;background:#ffffff10;color:#f3dfaa;font-size:13px;font-weight:800}
+.ramadan-timer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(7px,2vw,15px);max-width:800px;margin:20px 0}
+.ramadan-timebox{min-width:0;padding:clamp(11px,2.5vw,20px) 6px;text-align:center;border:1px solid #ead8a64d;border-radius:18px;background:linear-gradient(155deg,#ffffff20,#ffffff09);box-shadow:inset 0 1px #ffffff20}
+.ramadan-digit{display:block;font-size:clamp(35px,8vw,72px);line-height:1;font-weight:1000;letter-spacing:-3px;font-variant-numeric:tabular-nums;color:#f4dda1;text-shadow:0 5px 20px #001b3c55}
+.ramadan-timebox:nth-child(2) .ramadan-digit{color:#fff1c8}.ramadan-timebox:nth-child(3) .ramadan-digit{color:#d7ead9}.ramadan-timebox:nth-child(4) .ramadan-digit{color:#e7c77a}
+.ramadan-unit{display:block;margin-top:9px;color:#e6eee2;font-size:clamp(10px,2vw,13px);font-weight:850;letter-spacing:1px;text-transform:uppercase}
+.ramadan-dates{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0 20px}
+.ramadan-date-pill{padding:8px 11px;border:1px solid #ead8a644;border-radius:12px;background:#ffffff0c;color:#f4e9cb;font-size:12px}
+.ramadan-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.ramadan-actions .btn{border-radius:13px;padding:13px 18px;font-weight:900}
+.ramadan-share{background:linear-gradient(100deg,#f0d58d,#c99e52)!important;border-color:#e4c77f!important;color:#17382d!important;box-shadow:0 8px 24px #d0ad5a30}
+.ramadan-note{font-size:12px!important;color:#d1e3d5!important;margin:12px 0 0!important}
+.ramadan-prayer{margin-top:24px;padding:18px;border:1px solid #ead8a644;border-radius:18px;background:#ffffff0d;backdrop-filter:blur(8px)}
+.ramadan-prayer h3{margin:0 0 5px;color:#f3dfaa;font-size:18px}.ramadan-prayer>p{margin:0 0 13px;color:#d7e7d9;font-size:12px}
+.ramadan-location-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px}
+.ramadan-location-form input{min-width:0;padding:10px 12px;border:1px solid #ead8a655;border-radius:10px;background:#fffdf7;color:#1c3328}
+.ramadan-location-form button{white-space:nowrap}
+.ramadan-prayer-times{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.ramadan-prayer-time{padding:12px;border:1px solid #ead8a644;border-radius:12px;background:#ffffff0c}
+.ramadan-prayer-time span{display:block;color:#d9e8d9;font-size:12px}.ramadan-prayer-time strong{display:block;color:#f4dda1;font-size:23px;font-variant-numeric:tabular-nums}
+.ramadan-prayer-hint{min-height:18px;margin:10px 0 0!important;color:#d9e8d9!important;font-size:12px!important}
+.ramadan-campaign button:focus-visible,.ramadan-campaign input:focus-visible{outline:2px solid #f4dda1;outline-offset:3px}
+body.ramadan-mode .section h2:after{content:"  ✦";font-size:.6em;color:#b58a3c}
+@keyframes ramadanLantern{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(5px) rotate(2deg)}}
+.ramadan-campaign .ramadan-symbols{animation:ramadanLantern 5s ease-in-out infinite}
+@media(max-width:650px){.ramadan-campaign{margin:15px auto 22px;padding:21px 16px;border-radius:21px}.ramadan-campaign h2{font-size:32px}.ramadan-location-form{grid-template-columns:1fr 1fr}.ramadan-location-form button{grid-column:1/-1;width:100%}.ramadan-prayer-times{grid-template-columns:1fr 1fr}}
+@media(max-width:380px){.ramadan-timer{gap:5px}.ramadan-digit{font-size:34px;letter-spacing:-1px}.ramadan-unit{letter-spacing:.4px}.ramadan-location-form{grid-template-columns:1fr}.ramadan-location-form button{grid-column:auto}}
+html[dir="rtl"] .ramadan-campaign{text-align:right}html[dir="rtl"] .ramadan-topline,html[dir="rtl"] .ramadan-actions{flex-direction:row-reverse}
+html[dir="rtl"] .ramadan-campaign:after{right:auto;left:7%;transform:scaleX(-1) rotate(-15deg)}
+@media(prefers-reduced-motion:reduce){.ramadan-campaign .ramadan-symbols{animation:none!important}body.ramadan-mode *,body.ramadan-mode *:before,body.ramadan-mode *:after{scroll-behavior:auto!important;transition-duration:.01ms!important}}
