@@ -3,6 +3,10 @@
   "trailingSlash": false,
   "rewrites": [
     {
+      "source": "/product/:id([a-f0-9-]{36})",
+      "destination": "/api/product-page?id=:id"
+    },
+    {
       "source": "/:secret([a-f0-9]{48})",
       "destination": "/api/admin-entry?key=:secret"
     },
