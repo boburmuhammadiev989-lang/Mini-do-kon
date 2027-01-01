@@ -67,3 +67,5 @@ body.ramadan-mode .section h2:after{content:"  ✦";font-size:.6em;color:#b58a3c
 html[dir="rtl"] .ramadan-campaign{text-align:right}html[dir="rtl"] .ramadan-topline,html[dir="rtl"] .ramadan-actions{flex-direction:row-reverse}
 html[dir="rtl"] .ramadan-campaign:after{right:auto;left:7%;transform:scaleX(-1) rotate(-15deg)}
 @media(prefers-reduced-motion:reduce){.ramadan-campaign .ramadan-symbols{animation:none!important}body.ramadan-mode *,body.ramadan-mode *:before,body.ramadan-mode *:after{scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+body.ramadan-mode:before,body.ramadan-mode:after{content:none!important;display:none!important}
