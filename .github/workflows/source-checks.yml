@@ -16,6 +16,7 @@ jobs:
           node --check api/auth.js
           node --check api/admin-entry.js
           node --check api/store.js
+          node --check api/commerce.js
           node --check api/telegram-webhook.js
           node --check auth-page.js
       - name: Check active storefront inline JavaScript
