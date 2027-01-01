@@ -57,6 +57,7 @@ for _, line in ipairs(order.items or {}) do
   if not found then return 'PRODUCT_MISSING' end
 end
 local discount = 0
+local updatedPromos = nil
 local promoCode = ARGV[2]
 if promoCode ~= '' then
   local promoRaw = redis.call('GET', KEYS[3])
@@ -81,7 +82,7 @@ if promoCode ~= '' then
   promo.usedCount = (tonumber(promo.usedCount) or 0) + 1
   table.insert(usedBy, ARGV[3])
   promo.usedBy = usedBy
-  redis.call('SET', KEYS[3], cjson.encode(promos))
+  updatedPromos = promos
 else
   if (tonumber(order.discount) or 0) ~= 0 then return 'PROMO_CHANGED' end
 end
@@ -107,6 +108,7 @@ order.discount = discount
 order.total = math.max(0, (tonumber(order.subtotal) or 0) - discount + fee)
 local event = {status = 'new', note = 'Buyurtma yaratildi', at = order.createdAt, by = 'system'}
 table.insert(orders, 1, order)
+if updatedPromos then redis.call('SET', KEYS[3], cjson.encode(updatedPromos)) end
 redis.call('SET', KEYS[1], cjson.encode(products))
 redis.call('SET', KEYS[2], cjson.encode(orders))
 redis.call('SET', KEYS[4], cjson.encode({event}))
