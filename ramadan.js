@@ -85,9 +85,9 @@ async function loadPrayerTimes(silent){
    let response;try{response=await fetch("https://api.aladhan.com/v1/timingsByCity?"+params.toString(),{signal:controller.signal,headers:{Accept:"application/json"}})}finally{clearTimeout(timeout)}
    if(!response.ok)throw new Error("Prayer time service unavailable");
    const json=await response.json();if(json.code!==200||!json.data||!json.data.timings)throw new Error("Prayer times unavailable");
-   data=json.data.timings;try{localStorage.setItem(cacheKey,JSON.stringify({day:day,savedAt:Date.now(),data:data}))}catch(e){}
+   data=json.data;try{localStorage.setItem(cacheKey,JSON.stringify({day:day,savedAt:Date.now(),data:data}))}catch(e){}
   }
-  prayerData={imsak:cleanTime(data.Imsak||data.Fajr),iftar:cleanTime(data.Maghrib||data.Sunset)};prayerDay=day;refreshDay=day;
+  const timings=data.timings||data;prayerData={imsak:cleanTime(timings.Imsak||timings.Fajr),iftar:cleanTime(timings.Maghrib||timings.Sunset),timeZone:data.meta?.timezone||Intl.DateTimeFormat().resolvedOptions().timeZone};prayerDay=day;refreshDay=day;
   set("rmImsak",prayerData.imsak||"—");set("rmIftar",prayerData.iftar||"—");updateIftarCountdown(new Date());
   if(!silent)set("rmPrayerHint",w.timeLoaded+" "+w.timeHint);
  }catch(error){if(!silent)set("rmPrayerHint",w.timeError)}
@@ -96,7 +96,14 @@ async function loadPrayerTimes(silent){
 function updateIftarCountdown(now){
  if(!prayerData||!prayerData.iftar)return;
  const parts=prayerData.iftar.split(":").map(Number);if(parts.length<2||!Number.isFinite(parts[0])||!Number.isFinite(parts[1]))return;
- const iftar=new Date(now.getFullYear(),now.getMonth(),now.getDate(),parts[0],parts[1],0);
+ const zone=prayerData.timeZone||Intl.DateTimeFormat().resolvedOptions().timeZone;
+ const wallParts=new Intl.DateTimeFormat("en-US",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(now);
+ const part=Object.fromEntries(wallParts.map(x=>[x.type,x.value]));
+ const wall=Date.UTC(Number(part.year),Number(part.month)-1,Number(part.day),parts[0],parts[1],0);
+ const offsetParts=new Intl.DateTimeFormat("en-US",{timeZone:zone,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"}).formatToParts(new Date(wall));
+ const offsetValues=Object.fromEntries(offsetParts.map(x=>[x.type,x.value]));
+ const represented=Date.UTC(Number(offsetValues.year),Number(offsetValues.month)-1,Number(offsetValues.day),Number(offsetValues.hour),Number(offsetValues.minute),Number(offsetValues.second));
+ const iftar=new Date(wall-(represented-wall));
  if(now>=iftar){set("rmPrayerHint",words().iftarPassed);return}
  const ms=iftar-now,h=Math.floor(ms/3600000),m=Math.floor(ms%3600000/60000),s=Math.floor(ms%60000/1000);
  set("rmPrayerHint",words().iftarLeft+": "+fmt(h)+":"+fmt(m)+":"+fmt(s));
