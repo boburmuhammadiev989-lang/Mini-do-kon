@@ -32,6 +32,39 @@ function adminUnlocked(req,current){
 }
 async function allProducts(){const raw=await redis("GET","orif:store:products");return raw?JSON.parse(raw):[]}
 
+
+const UPDATE_ORDER_STATUS_LUA = `
+local ordersRaw = redis.call('GET', KEYS[1])
+local orders = ordersRaw and cjson.decode(ordersRaw) or {}
+local productsRaw = redis.call('GET', KEYS[2])
+local products = productsRaw and cjson.decode(productsRaw) or {}
+local order = nil
+for _, item in ipairs(orders) do if item.id == ARGV[1] then order = item break end end
+if not order then return 'ORDER_MISSING' end
+local previous = order.status
+local nextStatus = ARGV[2]
+if previous == nextStatus then return cjson.encode({same = true, order = order, previous = previous}) end
+if previous == 'cancelled' and nextStatus ~= 'cancelled' then return 'CANCELLED_FINAL' end
+if nextStatus == 'cancelled' and previous ~= 'cancelled' and not order.stockRestoredAt then
+  for _, line in ipairs(order.items or {}) do
+    for _, product in ipairs(products) do
+      if product.id == line.id then product.stock = math.max(0, math.floor(tonumber(product.stock) or 0) + math.floor(tonumber(line.quantity) or 0)) break end
+    end
+  end
+  order.stockRestoredAt = ARGV[3]
+  redis.call('SET', KEYS[2], cjson.encode(products))
+end
+order.status = nextStatus
+order.updatedAt = ARGV[3]
+redis.call('SET', KEYS[1], cjson.encode(orders))
+local eventsRaw = redis.call('GET', KEYS[3])
+local events = eventsRaw and cjson.decode(eventsRaw) or {}
+table.insert(events, {status = nextStatus, previous = previous, note = 'Buyurtma holati yangilandi', at = ARGV[3], by = ARGV[4]})
+while #events > 100 do table.remove(events, 1) end
+redis.call('SET', KEYS[3], cjson.encode(events))
+return cjson.encode({same = false, order = order, previous = previous})
+`;
+
 const COMMIT_ORDER_LUA = `
 local productsRaw = redis.call('GET', KEYS[1])
 local products = productsRaw and cjson.decode(productsRaw) or {}
@@ -233,7 +266,14 @@ export default async function handler(req,res){
   if(action==="order-status"&&req.method==="PATCH"){
    if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});
    const raw=await redis("GET","orif:store:orders"),orders=raw?JSON.parse(raw):[],o=orders.find(x=>x.id===clean(body.id,80));
-   if(!o)return json(res,404,{error:"Buyurtma topilmadi."});const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});const previous=o.status;if(previous===body.status)return json(res,200,{order:o});o.status=body.status;o.updatedAt=new Date().toISOString();await redis("SET","orif:store:orders",JSON.stringify(orders));const eventKey="orif:store:order_events:"+o.id,eventsRaw=await redis("GET",eventKey),events=eventsRaw?JSON.parse(eventsRaw):[];events.push({status:o.status,previous,note:"Buyurtma holati yangilandi",at:o.updatedAt,by:s.sub});await redis("SET",eventKey,JSON.stringify(events.slice(-100)));await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);return json(res,200,{order:o});
+    const allowed=["new","confirmed","shipped","completed","cancelled"];if(!allowed.includes(body.status))return json(res,400,{error:"Status noto‘g‘ri."});
+    const id=clean(body.id,80),updatedAt=new Date().toISOString();
+    const rawResult=await redis("EVAL",UPDATE_ORDER_STATUS_LUA,"3","orif:store:orders","orif:store:products","orif:store:order_events:"+id,id,body.status,updatedAt,s.sub);
+    if(rawResult==="ORDER_MISSING")return json(res,404,{error:"Buyurtma topilmadi."});
+    if(rawResult==="CANCELLED_FINAL")return json(res,409,{error:"Bekor qilingan buyurtmani qayta ochib bo‘lmaydi. Yangi buyurtma yarating."});
+    const result=typeof rawResult==="string"?JSON.parse(rawResult):rawResult,o=result.order,previous=result.previous;
+    if(!result.same){await notifyAdmin("BUYURTMA HOLATI O‘ZGARDI\n"+o.id+"\n"+previous+" → "+o.status);await notifyCustomer(o.user,"Orif Store buyurtmangiz holati yangilandi.\nBuyurtma: "+o.id+"\nYangi holat: "+o.status);}
+    return json(res,200,{order:o});
   }
   if(action==="payment-capabilities"&&req.method==="GET"){const raw=await redis("GET","orif:store:payment_settings"),cfg=raw?JSON.parse(raw):{};return json(res,200,{cardsEnabled:cfg.cardPaymentsReady===true,cardPaymentsReady:cfg.cardPaymentsReady===true,checkoutEnabled:true,methods:cfg.cardPaymentsReady===true?["cash_on_delivery","card_online"]:["cash_on_delivery"],providers:["iyzico","Stripe"],message:"Karta to‘lovi faqat provayder to‘liq ulangach yoqiladi."})}
   if(action==="admin-users"&&req.method==="GET"){if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});return json(res,200,{users:await scanUsers()})}
