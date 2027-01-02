@@ -3,7 +3,7 @@
  const STORAGE_KEY="orif_rating_feedback_v1";
  const readState=()=>{try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")}catch{return {}}};
  const saveState=v=>{try{localStorage.setItem(STORAGE_KEY,JSON.stringify(v))}catch{}};
- const lang=()=>document.documentElement.lang||localStorage.getItem("orif_lang")||"uz";
+ const lang=()=>document.getElementById("language")?.value||localStorage.getItem("orif_lang")||"uz";
  const words={
   uz:{title:"Orif Store sizga yoqdimi?",sub:"Bahoyingizni va fikringizni yozing. Kamchiliklarimizni ham bemalol ayting.",why:"Nima uchun shu bahoni tanladingiz?",placeholder:"Nima yoqdi? Nimani yaxshilashimiz kerak?",send:"Fikrni yuborish",later:"Keyinroq",thanks:"Fikringiz uchun rahmat!",login:"Baholash uchun avval hisobingizga kiring.",error:"Yuborilmadi. Internetni tekshirib, qayta urinib ko‘ring.",labels:["Juda yomon","Yomon","O‘rtacha","Yaxshi","A’lo"]},
   tg:{title:"Orif Store ба шумо писанд омад?",sub:"Баҳо ва фикри худро нависед. Камбудиҳоро низ озодона гӯед.",why:"Чаро ин баҳоро интихоб кардед?",placeholder:"Чӣ писанд омад? Чиро беҳтар кунем?",send:"Фиристодани фикр",later:"Баъдтар",thanks:"Ташаккур барои фикратон!",login:"Барои баҳогузорӣ аввал ба ҳисоб ворид шавед.",error:"Фиристода нашуд. Интернетро санҷед.",labels:["Хеле бад","Бад","Миёна","Хуб","Аъло"]},
