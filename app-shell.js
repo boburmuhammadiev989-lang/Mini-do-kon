@@ -18,8 +18,8 @@ function buildShell(){
  const main=document.querySelector("main.wrap");if(!main||$("appViews"))return;
  const views=document.createElement("div");views.id="appViews";
  const pages={};Object.keys(pageFor).forEach(k=>{pages[k]=document.createElement("section");pages[k].id=pageFor[k];pages[k].className="app-screen";views.appendChild(pages[k])});
- move(main.querySelector(".hero"),pages.home);
- ["newYearCampaign","ramadanPromotions","ramadanCampaign"].forEach(id=>move($(id),pages.home));
+ move($("ramadanPromotions"),pages.home);move($("ramadanCampaign"),pages.home);
+ move(main.querySelector(".hero"),pages.home);move($("newYearCampaign"),pages.home);$("newYearCampaign")?.remove();$(".santa-float")?.remove();
  move(main.querySelector("#follow"),pages.home);move(main.querySelector(".ad-slot"),pages.home);
  move($("catalog"),pages.catalog);move($("favoritesPage"),pages.favorites);move($("profilePage"),pages.profile);
  move($("about"),pages.settings);move($("support"),pages.settings);
