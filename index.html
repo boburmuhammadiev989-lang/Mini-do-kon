@@ -316,7 +316,7 @@ async function startTelegramFlow(action,button){
     if(!r.ok)throw Error(v.error||"Telegram sessiyasini tekshirib bo‘lmadi.");
     if(v.status==="authenticated"){
      stopTelegramFlow();$("telegramWaitArea").classList.add("hidden");if(popup&&!popup.closed)popup.close();
-     await loadUser();toast("Telegram orqali kirish muvaffaqiyatli");
+     await loadUser();modal("authModal",false);toast("Telegram orqali kirish muvaffaqiyatli");
      setTelegramButtonsDisabled(false);
     }else if(v.status==="collecting"){
      $("telegramWaitText").textContent="Botdagi savollarga javob bering. Profil ma’lumotlari kiritilgach, sayt avtomatik ochiladi.";
