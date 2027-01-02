@@ -82,6 +82,6 @@ function bindSettings(){
  $("appAboutLink")?.addEventListener("click",()=>{const p=$("appSettingsAbout");p.hidden=!p.hidden});
  window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstallPrompt=e});
 }
-document.addEventListener("DOMContentLoaded",buildShell,{once:true});if(document.readyState!=="loading")buildShell();
+document.addEventListener("DOMContentLoaded",buildShell,{once:true});
 window.addEventListener("load",()=>["cartModal","checkoutModal"].forEach(id=>{const el=$(id);if(el)new MutationObserver(()=>{if(el.classList.contains("open"))el.classList.add("app-fullscreen-modal")}).observe(el,{attributes:true,attributeFilter:["class"]})}));
 })();
