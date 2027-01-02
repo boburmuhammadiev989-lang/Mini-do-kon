@@ -156,6 +156,12 @@ export default async function handler(req,res){
    const raw=await redis("GET","orif:store:news"),items=raw?JSON.parse(raw):[];
    return json(res,200,{news:items.slice(0,50).map(x=>({id:x.id,message:x.message,button:x.button||null,mediaType:x.media?.type||null,createdAt:x.createdAt}))},"public, max-age=0, s-maxage=30, stale-while-revalidate=60");
   }
+  if(action==="admin-feedback"&&req.method==="GET"){
+   if(!s||!isAdmin(s.sub)||!adminUnlocked(req,s))return json(res,403,{error:"Admin huquqi kerak."});
+   const raw=await redis("GET","orif:store:feedback"),items=raw?JSON.parse(raw):[];
+   const ratings=items.map(x=>Number(x.rating)||0).filter(x=>x>=1&&x<=5),average=ratings.length?Math.round((ratings.reduce((a,b)=>a+b,0)/ratings.length)*100)/100:0;
+   return json(res,200,{feedback:items.slice(0,500),count:ratings.length,average});
+  }
   if(action==="feedback"&&req.method==="POST"){
    if(!s)return json(res,401,{error:"Baholash uchun hisobga kiring."});
    const rating=Math.floor(Number(body.rating)),comment=clean(body.comment,1200);
