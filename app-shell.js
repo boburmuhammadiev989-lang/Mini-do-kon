@@ -19,12 +19,12 @@ function buildShell(){
  const views=document.createElement("div");views.id="appViews";
  const pages={};Object.keys(pageFor).forEach(k=>{pages[k]=document.createElement("section");pages[k].id=pageFor[k];pages[k].className="app-screen";views.appendChild(pages[k])});
  move($("ramadanPromotions"),pages.home);move($("ramadanCampaign"),pages.home);
- move(main.querySelector(".hero"),pages.home);move($("newYearCampaign"),pages.home);$("newYearCampaign")?.remove();$(".santa-float")?.remove();
+ move(main.querySelector(".hero"),pages.home);move($("newYearCampaign"),pages.home);$("newYearCampaign")?.remove();document.querySelector(".santa-float")?.remove();
  move(main.querySelector("#follow"),pages.home);move(main.querySelector(".ad-slot"),pages.home);
  move($("catalog"),pages.catalog);move($("favoritesPage"),pages.favorites);move($("profilePage"),pages.profile);
  move($("about"),pages.settings);move($("support"),pages.settings);
  main.prepend(views);
- pages.home.insertAdjacentHTML("afterbegin",'<div class="app-home-heading"><span class="app-kicker">ORIF STORE</span><h2>Bugungi takliflar</h2><p>Yangi mahsulotlar va aksiyalarni bir joyda ko‘ring.</p></div>');
+
  const cat=$("catalog"),head=cat?.querySelector(".section-head");
  if(head){const back=document.createElement("button");back.type="button";back.className="app-back";back.textContent="← Bosh sahifa";back.addEventListener("click",()=>navigate("home"));head.prepend(back)}
  pages.settings.insertAdjacentHTML("beforeend",'<div class="app-settings-heading"><span class="app-kicker">ORIF STORE</span><h2>Sozlamalar</h2><p>Ilova ko‘rinishi va foydalanish sozlamalari.</p></div>'+
