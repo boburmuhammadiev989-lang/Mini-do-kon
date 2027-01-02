@@ -12,6 +12,9 @@ en:{eyebrow:"ORIF STORE · RAMADAN 1448",title:"Wishing you a blessed Ramadan",s
 ar:{eyebrow:"ORIF STORE · رمضان ١٤٤٨",title:"رمضان مبارك",subtitle:"نستقبل شهر الصبر والرحمة والخير مع Orif Store.",before:"الوقت المتبقي حتى بداية رمضان",during:"رمضان مستمر · الوقت المتبقي للعيد",after:"عيد فطر مبارك!",days:"يوم",hours:"ساعة",minutes:"دقيقة",seconds:"ثانية",start:"١ رمضان · ٨ فبراير",qadr:"ليلة القدر · مساء ٥ مارس",eid:"عيد الفطر · ٩ مارس",share:"☾ شارك تهنئة رمضان",note:"التاريخ وفق تقويم ديانت التركي. يرجى التحقق من إعلان رؤية الهلال المحلي.",imsak:"نهاية السحور (الإمساك)",iftar:"الإفطار (المغرب)",locationTitle:"مواقيت السحور والإفطار",locationText:"أدخل المدينة والدولة. الأوقات تقديرية حسب طريقة الحساب.",city:"المدينة",country:"الدولة",load:"عرض المواقيت",loading:"جارٍ التحميل…",timeHint:"أوقات محسوبة. يرجى مقارنتها بجدول المسجد المحلي.",timeError:"تعذر تحميل المواقيت. تحقق من اسم المدينة وحاول مجدداً.",timeLoaded:"تم تحديث المواقيت.",iftarLeft:"الوقت المتبقي للإفطار",iftarPassed:"انتهى وقت إفطار اليوم.",copied:"تم نسخ الرابط.",shareError:"تعذرت المشاركة."}
 };
 let lang="uz",prayerData=null,prayerDay="",refreshDay="";
+.ramadan-promotions{width:min(1180px,calc(100% - 36px));margin:18px auto 8px;padding:20px 22px;border:1px solid #d7e9df;border-radius:22px;background:linear-gradient(120deg,#fff 0%,#f0faf4 58%,#fff8e8 100%);box-shadow:0 12px 35px #0b352d0b}
+.ramadan-promo-head{display:flex;align-items:center;justify-content:space-between;gap:14px}.ramadan-promo-kicker{font-size:11px;font-weight:900;letter-spacing:1.7px;color:#98712a}.ramadan-promo-head h2{margin:5px 0;font-size:clamp(21px,3vw,28px);color:#0b352d}.ramadan-promo-head p{margin:0;color:#627469;font-size:13px}.ramadan-promo-link{flex:0 0 auto;padding:11px 14px;border-radius:12px;background:#0b352d;color:#fff;font-weight:800;font-size:13px}.ramadan-promo-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:15px}.ramadan-promo-card{padding:14px;border:1px solid #dce9df;border-radius:15px;background:#fff}.ramadan-promo-card strong{display:block;color:#0b352d;font-size:15px}.ramadan-promo-card p{margin:5px 0;color:#647469;font-size:12px}.ramadan-promo-code{display:inline-block;margin-top:7px;padding:5px 9px;border:1px dashed #b18a43;border-radius:8px;color:#85601f;font-weight:900;letter-spacing:1px}.ramadan-promo-empty{grid-column:1/-1;padding:16px;border:1px dashed #cbdccf;border-radius:14px;color:#68796c;background:#ffffffa8;font-size:13px}@media(max-width:650px){.ramadan-promotions{width:calc(100% - 24px);padding:16px;margin-top:12px}.ramadan-promo-head{align-items:flex-start;flex-direction:column}.ramadan-promo-link{width:100%;text-align:center}.ramadan-promo-list{grid-template-columns:1fr}}
+
 function words(){return copy[lang]||copy.uz}
 function set(id,value){const el=$(id);if(el)el.textContent=value}
 function fmt(n){return String(Math.max(0,n)).padStart(2,"0")}
@@ -26,6 +29,10 @@ function renderLanguage(){
 function mount(){
  if(!$("ramadanCampaign")){
   const hero=document.querySelector("main .hero");if(!hero){document.body.classList.add("ramadan-mode");const theme=document.querySelector('meta[name="theme-color"]');if(theme)theme.setAttribute("content","#0b352d");return;}
+  const promo=document.createElement("section");promo.className="ramadan-promotions";promo.id="ramadanPromotions";promo.setAttribute("aria-labelledby","rmPromoTitle");
+  promo.innerHTML='<div class="ramadan-promo-head"><div><span class="ramadan-promo-kicker">ORIF STORE · RAMAZON</span><h2 id="rmPromoTitle">Aksiyalar va maxsus takliflar</h2><p>Ramazon uchun mavjud chegirmalar va promo-kodlar shu yerda.</p></div><a class="ramadan-promo-link" href="#products">Mahsulotlarni ko‘rish <span aria-hidden="true">↗</span></a></div><div class="ramadan-promo-list" id="rmPromoList" aria-live="polite"><div class="ramadan-promo-empty">Faol aksiyalar tekshirilmoqda…</div></div>';
+  hero.insertAdjacentElement("beforebegin",promo);
+  loadPromotions();
   const section=document.createElement("section");section.className="ramadan-campaign";section.id="ramadanCampaign";
   section.innerHTML=[
    '<div class="ramadan-topline"><span class="ramadan-symbols" aria-hidden="true">☾ ✦ 🏮</span><span data-rm="eyebrow"></span></div>',
@@ -51,6 +58,28 @@ function mount(){
  $("rmLoadTimes")?.addEventListener("click",()=>loadPrayerTimes(false));
  const langEl=$("language");if(langEl)langEl.addEventListener("change",renderLanguage);
  setInterval(tick,1000);
+}
+
+async function loadPromotions(){
+ const host=$("rmPromoList");if(!host)return;
+ try{
+  const response=await fetch("/api/commerce?action=promotions",{headers:{Accept:"application/json"},credentials:"same-origin"});
+  if(!response.ok)throw new Error("Promotions endpoint unavailable");
+  const payload=await response.json();
+  const items=Array.isArray(payload)?payload:(payload.promotions||payload.items||payload.data||[]);
+  const now=Date.now();
+  const active=items.filter(p=>p&&p.active!==false&&p.enabled!==false&&(!p.startsAt||Date.parse(p.startsAt)<=now)&&(!p.endsAt||Date.parse(p.endsAt)>=now));
+  if(!active.length){host.innerHTML='<div class="ramadan-promo-empty">Hozircha faol aksiya yo‘q. Yangi takliflar paydo bo‘lsa, shu bo‘limda ko‘rasiz.</div>';return;}
+  host.replaceChildren();
+  active.slice(0,6).forEach(p=>{
+   const card=document.createElement("article");card.className="ramadan-promo-card";
+   const title=document.createElement("strong");title.textContent=String(p.title||p.name||"Maxsus taklif");
+   const desc=document.createElement("p");desc.textContent=String(p.description||p.details||"Orif Store maxsus taklifi");
+   card.append(title,desc);
+   if(p.code){const code=document.createElement("span");code.className="ramadan-promo-code";code.textContent=String(p.code);card.append(code)}
+   host.append(card);
+  });
+ }catch(error){host.innerHTML='<div class="ramadan-promo-empty">Aksiyalar bo‘limi tayyor. Faol promo-kodlar savdo tizimi bilan ulangach shu yerda ko‘rinadi.</div>';}
 }
 function tick(){
  const now=new Date();let target=null,stage;
