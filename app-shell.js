@@ -52,7 +52,7 @@ function bindNavigation(){
   const link=e.target.closest('a[href="#catalog"],a[href="/#catalog"]');
   if(link){e.preventDefault();e.stopImmediatePropagation();navigate("catalog")}
  },true);
- document.addEventListener("click",e=>{if(e.target.closest("#cartBtn"))setTimeout(()=>$("cartModal")?.classList.add("app-fullscreen-modal"),0)},true);
+ document.addEventListener("click",e=>{if(e.target.closest("#cartBtn"))$("cartModal")?.classList.add("app-fullscreen-modal")},true);
  window.addEventListener("popstate",()=>{const p=location.hash.slice(1);navigate(pageFor[p]?p:"home",false)});
 }
 function bindCategoryNavigation(){
