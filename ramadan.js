@@ -49,7 +49,7 @@ function mount(){
    '<div class="ramadan-prayer-times"><div class="ramadan-prayer-time"><span data-rm="imsak"></span><strong id="rmImsak">—</strong></div>',
    '<div class="ramadan-prayer-time"><span data-rm="iftar"></span><strong id="rmIftar">—</strong></div></div><p class="ramadan-prayer-hint" id="rmPrayerHint" aria-live="polite"></p></div>'
   ].join("");
-  hero.insertAdjacentElement("afterend",section);
+  promo.insertAdjacentElement("afterend",section);
  }
  document.body.classList.add("ramadan-mode");
  const theme=document.querySelector('meta[name="theme-color"]');if(theme)theme.setAttribute("content","#0b352d");
