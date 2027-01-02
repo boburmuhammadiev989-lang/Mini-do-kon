@@ -23,6 +23,35 @@ function renderLanguage(){
  if(city)city.placeholder=w.city;if(country)country.placeholder=w.country;if(load)load.textContent=w.load;
  const root=$("ramadanCampaign");if(root)root.setAttribute("aria-label",w.eyebrow);
 }
+
+function ensureBrandAssets(){
+ document.querySelectorAll('img[src*="logo.svg"]').forEach(img=>{
+  img.src="/logo.svg?v=20270102-app";
+  img.loading="eager";
+  img.decoding="async";
+  img.onerror=()=>{img.src="/icon-192.png?v=20270102-app"};
+ });
+}
+function addSectionBanner(targetId,heading,description){
+ const target=$(targetId);if(!target||target.querySelector(".rm-section-banner"))return;
+ const card=document.createElement("aside");card.className="rm-section-banner";
+ const logo=document.createElement("img");logo.src="/logo.svg?v=20270102-app";logo.alt="Orif Store";logo.width=52;logo.height=52;
+ logo.onerror=()=>{logo.src="/icon-192.png?v=20270102-app"};
+ const copyBox=document.createElement("div");copyBox.className="rm-section-banner-copy";
+ const title=document.createElement("strong");title.textContent=heading;
+ const text=document.createElement("p");text.textContent=description;
+ copyBox.append(title,text);
+ const link=document.createElement("a");link.href="#catalog";link.textContent="Ko‘rish";
+ link.addEventListener("click",()=>{document.querySelectorAll(".bottom-nav button").forEach(b=>b.classList.remove("active"));document.querySelector('.bottom-nav button[data-page="home"]')?.classList.add("active");});
+ card.append(logo,copyBox,link);
+ if(targetId==="favoriteProducts")target.insertAdjacentElement("beforebegin",card);
+ else target.append(card);
+}
+function mountSectionBanners(){
+ addSectionBanner("favoriteProducts","Ramazon takliflari","Sevimli mahsulotlaringizga mos chegirmalarni Orif Store katalogidan toping.");
+ addSectionBanner("profilePage","Orif Store · Ramazon 1448","Profilingiz, buyurtmalaringiz va maxsus Ramazon takliflari bir joyda.");
+}
+
 function mount(){
  if(!$("ramadanCampaign")){
   const hero=document.querySelector("main .hero");if(!hero){document.body.classList.add("ramadan-mode");const theme=document.querySelector('meta[name="theme-color"]');if(theme)theme.setAttribute("content","#0b352d");return;}
@@ -48,6 +77,7 @@ function mount(){
   ].join("");
   promo.insertAdjacentElement("afterend",section);
  }
+ ensureBrandAssets();mountSectionBanners();
  document.body.classList.add("ramadan-mode");
  const theme=document.querySelector('meta[name="theme-color"]');if(theme)theme.setAttribute("content","#0b352d");
  renderLanguage();tick();
